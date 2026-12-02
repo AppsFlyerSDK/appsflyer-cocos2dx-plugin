@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Wire AppsFlyer iOS RPC + SDK via Swift Package Manager into a CMake-generated Xcode project.
+# Wire AppsFlyer iOS RPC + SDK via Swift Package Manager into a CMake-generated Xcode project
+# (Case A — see docs/iOS-README.md). Re-run after every cmake -B: injects SPM, fixes build
+# locations, and rewrites static-lib link paths for -derivedDataPath builds.
 #
 # Usage:
 #   ./scripts/setup-ios-spm.sh build-device

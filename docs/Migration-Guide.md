@@ -41,7 +41,7 @@ The Cocos2d-x AppsFlyer plugin is **not** a standalone registry package (no npm,
 
 ### CMake vs non-CMake (iOS)
 
-- **CMake + Xcode generator** — what **this repository’s sample** uses: `cmake -B build-device -GXcode …` produces `AppsFlyerCocos2dX.xcodeproj`. Run `./scripts/setup-ios-spm.sh` to inject SwiftPM refs and fix CMake’s legacy build-dir settings, then build with `./scripts/build-ios-cmake.sh` or Xcode.
+- **CMake + Xcode generator** — what **this repository’s sample** uses: `cmake -B build-device -GXcode …` produces `AppsFlyerCocos2dX.xcodeproj`. Run `./scripts/setup-ios-spm.sh` to inject SwiftPM refs, clear CMake’s legacy build-dir settings (required for SPM), and **rewrite static-library `OTHER_LDFLAGS`** to `$(BUILT_PRODUCTS_DIR)` so **`xcodebuild -derivedDataPath …`** can link `libcocos2d.a` / `libext_*.a`. Then build with `./scripts/build-ios-cmake.sh` or Xcode. **Simulator (Case A):** use `iphonesimulator` + **`CMAKE_OSX_ARCHITECTURES=x86_64`** on Apple Silicon — see [iOS-README.md — Case A](iOS-README.md#case-a--cmake-sample).
 - **Non-CMake** — **most production Cocos games**: you already have an Xcode project from Cocos Creator, `cocos compile`, or a hand-maintained `proj.ios_mac` tree. You **do not** need to adopt CMake. Follow **[iOS-README.md](iOS-README.md)** (copy manifest + Xcode steps).
 
 ### Main vs Strict (iOS native binaries)
@@ -64,8 +64,8 @@ All step-by-step iOS work — **what to copy where**, integration cases (CMake v
 Summary only:
 
 - Native SDKs: **`AppsFlyerRPC`** + **`AppsFlyerLib-Static`** via SwiftPM on the **app** target; exact versions in [`version/ios-spm-versions.json`](../version/ios-spm-versions.json).
-- Repo sample: `./scripts/build-ios-cmake.sh` runs `cmake`, then `setup-ios-spm.sh`, then `xcodebuild` (pass `DEVELOPMENT_TEAM=<id>` as an extra xcodebuild setting when signing).
-- After any manual `cmake -B`, run `./scripts/setup-ios-spm.sh` again before building.
+- Repo sample: `./scripts/build-ios-cmake.sh` runs `cmake`, then `setup-ios-spm.sh`, then `xcodebuild` with **`-derivedDataPath`** (pass `DEVELOPMENT_TEAM=<id>` as an extra xcodebuild setting when signing).
+- After any manual **`cmake -B`**, run **`./scripts/setup-ios-spm.sh`** again before building — CMake regenerates `project.pbxproj` and drops SPM plus the **`BUILT_PRODUCTS_DIR`** link-path fix.
 
 ## Migrating from plugin 6.x — API model
 

@@ -137,3 +137,6 @@ internal-docs/
 
 # Local GAR / Maven fetch credentials and registry overrides (see schema/gar.env.example).
 schema/gar.local.env
+.env
+Resources/.env
+Resources/af-qa.env

@@ -31,6 +31,8 @@ To do so, please follow [this article](https://support.appsflyer.com/hc/en-us/ar
 | **Android integration guide** | [docs/Android-README.md](docs/Android-README.md) ([checklist](docs/Android-README.md#integration-checklist)) |
 | **When to call init / listeners** | [docs/SDK7-Lifecycle.md](docs/SDK7-Lifecycle.md) |
 | **API reference** | [docs/API.md](docs/API.md) |
+| **Sample QA app, local E2E / smoke** | [docs/QA-E2E.md](docs/QA-E2E.md) |
+| **RC release (operators)** | [doc/RELEASE_USER_MANUAL.md](doc/RELEASE_USER_MANUAL.md) |
 
 ## <a id="maintainers"> Maintainers
 

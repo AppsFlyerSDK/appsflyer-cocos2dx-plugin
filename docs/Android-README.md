@@ -198,7 +198,8 @@ protected void onCreate(Bundle savedInstanceState) {
 @Override
 protected void onNewIntent(Intent intent) {
     super.onNewIntent(intent);
-    setIntent(intent); // see comment in sample AppActivity.java
+    setIntent(intent);
+    AppsFlyerCocosRpcBridge.forwardViewIntentIfPresent(intent);
 }
 
 @Override
@@ -208,7 +209,7 @@ protected void onDestroy() {
 }
 ```
 
-Override **`onNewIntent`** and call **`setIntent(intent)`** when the launcher uses **`singleTask`** / **`singleTop`** so `getIntent()` reflects the latest link before the native SDK runs (sample includes a short comment; no `performDeepLinking` in this hook).
+For deep links, use **`android:launchMode="singleTask"`** on the launcher activity so VIEW intents reuse one instance (a second activity breaks RPC delivery to the Cocos game thread). In **`onNewIntent`**, call **`setIntent(intent)`** and **`AppsFlyerCocosRpcBridge.forwardViewIntentIfPresent(intent)`** so warm-start links run native **`performDeepLinking`** and UDL callbacks reach C++. Details: [`QA-E2E.md`](QA-E2E.md).
 
 Full sample: [`proj.android-studio/app/src/org/cocos2dx/cpp/AppActivity.java`](../proj.android-studio/app/src/org/cocos2dx/cpp/AppActivity.java).
 
@@ -247,18 +248,22 @@ Match your `.so` module name:
 
 ### Deep linking (sample)
 
-The sample adds an `https` App Link / VIEW intent filter on the launcher activity — adjust host and scheme for your OneLink domain:
+The sample uses a custom scheme for QA / E2E (`afqa-cocos`); production apps typically add `https` App Links as well:
 
 ```xml
-<intent-filter>
-    <action android:name="android.intent.action.VIEW" />
-    <category android:name="android.intent.category.DEFAULT" />
-    <category android:name="android.intent.category.BROWSABLE" />
-    <data android:scheme="https" android:host="your-subdomain.onelink.me" />
-</intent-filter>
+<activity
+    android:launchMode="singleTask"
+    ... >
+    <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="afqa-cocos" android:host="deeplink" />
+    </intent-filter>
+</activity>
 ```
 
-Register **`registerDeepLinkListener`** in C++ for UDL callbacks. **Warm-start:** `onNewIntent` + **`setIntent`** (above). **Cold-start** may still need **`performDeepLinking`** from C++ with the launch URL after `init` and listeners are registered.
+Register **`registerDeepLinkListener`** in C++ **before** `init`. **Warm-start:** `onNewIntent` + `setIntent` + **`forwardViewIntentIfPresent`** (above). **Cold-start** VIEW launches are handled by the SDK on `onActivityCreated`; you can still call **`performDeepLinking`** from C++ with the launch URL if needed.
 
 Reference: [`proj.android-studio/app/AndroidManifest.xml`](../proj.android-studio/app/AndroidManifest.xml).
 
@@ -289,10 +294,15 @@ Add official AppsFlyer ProGuard snippets from their docs when you enable full sh
 From the repository root (with `cocos2d/` submodule or tree present as in upstream Cocos samples):
 
 ```bash
+./scripts/cocos-prepare-qa-env.sh   # QA sample only — bundles af-qa.env
+./scripts/cocos-build-e2e.sh android
+# or:
 cd proj.android-studio
-./gradlew :AppsFlyerCocos2dX:assembleDebug
+./gradlew -PPROP_APP_ABI=arm64-v8a :AppsFlyerCocos2dX:assembleDebug
 ./gradlew :AppsFlyerCocos2dX:testDebugUnitTest
 ```
+
+Use an ABI your cocos2d prebuilts support (`arm64-v8a` on device/emulator arm64, `x86` on Linux CI). Do not use **`x86_64`** — Box2D and other `cocos2d/external` prebuilts are not built for it. See [`QA-E2E.md`](QA-E2E.md).
 
 Module name **`AppsFlyerCocos2dX`** maps to the `app` folder via [`settings.gradle`](../proj.android-studio/settings.gradle).
 
@@ -310,6 +320,8 @@ Native build type is controlled by `PROP_BUILD_TYPE` (`cmake` vs `ndk-build`) in
 | Duplicate / mismatched SDK versions | BOM + unversioned `af-android-sdk` + explicit bridge; remove extra versioned `af-android-sdk` lines |
 | Undefined references to generated symbols | Compile `AppsFlyerRpcSchema.generated.cpp` in your `.so` |
 | No conversion / deep-link callbacks | Confirm listener registration **before** `init`; check logcat for `AppsFlyer_Cocos2dX_RPC` errors |
+| Deep link FOUND in logcat but no `[AF_QA][CALLBACK][onDeepLinking]` | **`singleTask`** + **`onNewIntent`** / **`forwardViewIntentIfPresent`**; on Android, RPC **listener** callbacks run on the **main thread** (not the GLFW thread) — update Cocos UI via `Director::getScheduler()->performFunctionInCocosThread` |
+| `[AF_QA][CONFIG] DEV_KEY missing` | Run **`cocos-prepare-qa-env.sh`**; confirm **`assets/af-qa.env`** in APK (not dot-prefixed `.env`) |
 
 Platform gaps (bridge not shipped as AAR): [SDK7-Lifecycle.md — Limitations](SDK7-Lifecycle.md#5-limitations).
 

@@ -84,7 +84,7 @@ Native emits JSON on `rpcEvent`. C++ demuxes by top-level `"event"` and parses `
 ## 5. Limitations
 
 - **GAP-007:** Android RPC Kotlin remains in the sample app module (not a published AAR).
-- **Android warm-start deep links:** sample `AppActivity` uses `onNewIntent` + `setIntent` only.
+- **Android warm-start deep links:** sample `AppActivity` uses **`singleTask`**, `onNewIntent` + `setIntent`, and **`AppsFlyerCocosRpcBridge.forwardViewIntentIfPresent`** (`performDeepLinking` for VIEW intents). See [`QA-E2E.md`](QA-E2E.md).
 - **iOS deep links:** sample `AppController` forwards `handleLaunchOptions` / `openURL` / `continueUserActivity` into `AppsFlyerCocosAttribution` (buffer until successful `initialize` RPC). UIScene-only hosts may need extra scene delegates (not in sample).
 - Nested JSON in event payloads may require future parser hardening.
 
