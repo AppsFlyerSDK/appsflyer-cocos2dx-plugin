@@ -2,6 +2,7 @@ package com.appsflyer.cocos2dx.rpc
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -51,6 +52,30 @@ object AppsFlyerCocosRpcBridge {
     @JvmStatic
     fun onActivityDestroyed() {
         AppsFlyerCocosContextHolder.detachActivity(activityOwner)
+    }
+
+    /**
+     * Warm-start VIEW intents (E2E background/foreground deep link): refresh SDK resolution on the
+     * single activity instance so UDL callbacks reach the C++ layer.
+     */
+    @JvmStatic
+    fun forwardViewIntentIfPresent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) {
+            return
+        }
+        val url = intent.dataString ?: return
+        val params = JSONObject().put("url", url)
+        try {
+            rpcExecutor.execute {
+                try {
+                    handler().execute(buildRpcRequest("performDeepLinking", params))
+                } catch (t: Throwable) {
+                    Log.w(AF_PLUGIN_TAG, "performDeepLinking from intent failed", t)
+                }
+            }
+        } catch (e: RejectedExecutionException) {
+            Log.w(AF_PLUGIN_TAG, "Dropped deep link forward: RPC executor shut down")
+        }
     }
 
     /**

@@ -57,6 +57,9 @@ endif()
 # add cross-platforms source files and header files
 list(APPEND GAME_SOURCE
      Classes/AppDelegate.cpp
+     Classes/AfQa/AfQaLog.cpp
+     Classes/AfQa/AfQaConfig.cpp
+     Classes/AfQa/AfQaAutoRun.cpp
      Classes/HelloWorldScene.cpp
      Classes/AppsFlyer/AppsFlyerRpc.cpp
      Classes/AppsFlyer/generated/AppsFlyerRpcSchema.generated.cpp
@@ -157,6 +160,8 @@ target_include_directories(${APP_NAME}
 )
 if(APPLE AND IOS)
     target_include_directories(${APP_NAME} PRIVATE proj.ios_mac/ios/rpc)
+    # Sample QA app: skip push permission prompt; enable simctl -deepLinkURL E2E replay.
+    target_compile_definitions(${APP_NAME} PRIVATE AF_QA_SAMPLE=1)
 endif()
 
 # iOS SDK 7 RPC (AppsFlyerRPC via SwiftPM — run scripts/setup-ios-spm.sh after cmake)
@@ -193,7 +198,7 @@ if(APPLE)
         set_xcode_property(${APP_NAME} DEVELOPMENT_TEAM "")
         set_xcode_property(${APP_NAME} CODE_SIGN_IDENTITY "Apple Development")
         set_xcode_property(${APP_NAME} CODE_SIGN_ENTITLEMENTS "${CMAKE_CURRENT_SOURCE_DIR}/proj.ios_mac/AppsFlyerCocos2dX-mobile.entitlements")
-        set_xcode_property(${APP_NAME} PRODUCT_BUNDLE_IDENTIFIER "com.appsflyer.AppsFlyerCocos2dX")
+        set_xcode_property(${APP_NAME} PRODUCT_BUNDLE_IDENTIFIER "com.appsflyer.cocos2dX")
         set_xcode_property(${APP_NAME} INFOPLIST_FILE "${CMAKE_CURRENT_SOURCE_DIR}/proj.ios_mac/ios/Info.plist")
 
         # Info.plist fields

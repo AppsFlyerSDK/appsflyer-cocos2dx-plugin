@@ -62,7 +62,13 @@ android {
         java.srcDirs = ["src/org/cocos2dx/cpp", "src/main/kotlin"]
         res.srcDir "res"
         manifest.srcFile "AndroidManifest.xml"
-        assets.srcDir "../../Resources"
+        assets {
+            srcDir "../../Resources"
+            exclude '.env'
+            exclude '**/.env'
+            exclude '**/.DS_Store'
+            exclude '**/*.gz'
+        }
     }
     sourceSets.test {
         java.srcDirs = ["src/test/kotlin"]
@@ -127,15 +133,15 @@ android {
     buildToolsVersion '34.0.0'
 }
 
-android.applicationVariants.all { variant ->
-    // delete previous files first
-    delete "${buildDir}/intermediates/assets/${variant.dirName}"
-
-    variant.mergeAssets.doLast {
-        copy {
-            from "${buildDir}/../../../Resources"
-            into "${buildDir}/intermediates/assets/${variant.dirName}"
-            exclude "**/*.gz"
+android.applicationVariants.configureEach { variant ->
+    variant.mergeAssetsProvider.configure {
+        doFirst {
+            def resRoot = file("${projectDir}/../../Resources")
+            def dotEnv = new File(resRoot, ".env")
+            def bundleEnv = new File(resRoot, "af-qa.env")
+            if (dotEnv.exists()) {
+                bundleEnv.bytes = dotEnv.bytes
+            }
         }
     }
 }

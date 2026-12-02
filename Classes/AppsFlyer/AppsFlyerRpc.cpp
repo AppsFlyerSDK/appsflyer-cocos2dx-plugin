@@ -29,6 +29,13 @@
 
 namespace appsflyer {
 
+// iOS: detail::flushDeferredGameThreadWork() replays listener events that arrived while Director was invalid.
+#if !defined(AF_RPC_HEADLESS_TEST) && (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+namespace rpc {
+void repostDeferredRpcEvents();
+}
+#endif
+
 namespace detail {
 void postOnGameThread(const std::function<void()>& fn);
 AppsFlyerResult toAppsFlyerResult(const rpc::RpcResult& rpc);
@@ -131,6 +138,15 @@ rpc::RpcResult invokeRpcTestHook(const std::string& method, const std::string& p
 }
 
 #if !defined(AF_RPC_HEADLESS_TEST)
+
+// RPC task completions (init/start/logEvent) must hop to the Cocos thread; queue if Director is not ready.
+namespace {
+
+std::mutex g_deferredGameFnsMutex;
+std::vector<std::function<void()>> g_deferredGameThreadWork;
+
+} // namespace
+
 void postOnDirectorThread(const std::function<void()>& fn) {
     if (!fn) {
         return;
@@ -139,8 +155,33 @@ void postOnDirectorThread(const std::function<void()>& fn) {
     if (director == nullptr || director->getScheduler() == nullptr) {
         return;
     }
+    if (!director->isValid()) {
+        std::lock_guard<std::mutex> lock(g_deferredGameFnsMutex);
+        g_deferredGameThreadWork.push_back(fn);
+        return; // AppDelegate::applicationWillEnterForeground → flushDeferredGameThreadWork (iOS).
+    }
     director->getScheduler()->performFunctionInCocosThread([fn]() { fn(); });
 }
+
+// Drain deferred RPC task completions after foreground; iOS also replays buffered rpcEvent payloads.
+void flushDeferredGameThreadWork() {
+    std::vector<std::function<void()>> pendingFns;
+    {
+        std::lock_guard<std::mutex> lock(g_deferredGameFnsMutex);
+        pendingFns = std::move(g_deferredGameThreadWork);
+    }
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    rpc::repostDeferredRpcEvents();
+#endif
+    auto director = cocos2d::Director::getInstance();
+    if (director == nullptr || director->getScheduler() == nullptr) {
+        return;
+    }
+    for (auto& fn : pendingFns) {
+        director->getScheduler()->performFunctionInCocosThread(std::move(fn));
+    }
+}
+
 #endif
 
 void postOnGameThread(const std::function<void()>& fn) {
@@ -615,6 +656,44 @@ namespace {
 std::mutex g_eventHandlerMutex;
 RpcEventHandler g_eventHandler;
 
+// Demux target for onNativeRpcEventFromBridge (platform-specific thread hop happens before this).
+#if !defined(AF_RPC_HEADLESS_TEST)
+void invokeRegisteredRpcEventHandler(const std::string& eventJson) {
+    RpcEventHandler handler;
+    {
+        std::lock_guard<std::mutex> lock(g_eventHandlerMutex);
+        handler = g_eventHandler;
+    }
+    if (!handler) {
+        return;
+    }
+    try {
+        handler(eventJson);
+    } catch (const std::exception& ex) {
+        CCLOG("[AppsFlyer] rpc event handler error: %s", ex.what());
+    } catch (...) {
+        CCLOG("[AppsFlyer] rpc event handler error: unknown");
+    }
+}
+
+#endif
+
+// iOS only: native may emit rpcEvent before Director is valid (cold start / background).
+#if !defined(AF_RPC_HEADLESS_TEST) && (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+std::mutex g_deferredRpcEventsMutex;
+std::vector<std::string> g_deferredRpcEvents;
+constexpr size_t kDeferredRpcEventMax = 64;
+
+void bufferRpcEvent(const std::string& eventJson) {
+    std::lock_guard<std::mutex> lock(g_deferredRpcEventsMutex);
+    if (g_deferredRpcEvents.size() >= kDeferredRpcEventMax) {
+        g_deferredRpcEvents.erase(g_deferredRpcEvents.begin());
+        CCLOG("[AppsFlyer] deferred RPC event buffer overflow; dropped oldest");
+    }
+    g_deferredRpcEvents.push_back(eventJson);
+}
+#endif
+
 #if !defined(AF_RPC_HEADLESS_TEST) && (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
 
 std::string jstringToStd(JNIEnv* env, jstring value) {
@@ -638,7 +717,31 @@ void setRpcEventHandler(RpcEventHandler handler) {
     g_eventHandler = std::move(handler);
 }
 
+// JNI / Obj-C++ entry: listener rpcEvent (conversion, deep link, session ready).
 void onNativeRpcEventFromBridge(const std::string& eventJson) {
+#if !defined(AF_RPC_HEADLESS_TEST)
+    // Skip work if no register*Listener ran yet (native may still push events).
+    {
+        std::lock_guard<std::mutex> lock(g_eventHandlerMutex);
+        if (!g_eventHandler) {
+            return;
+        }
+    }
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
+    // EventBus already posts to the main looper; do not use the GL scheduler (it stops when
+    // GLSurfaceView is paused even if Director still looks "valid").
+    invokeRegisteredRpcEventHandler(eventJson);
+#elif (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    auto director = cocos2d::Director::getInstance();
+    if (director == nullptr || !director->isValid()) {
+        bufferRpcEvent(eventJson);
+        return; // repostDeferredRpcEvents from flushDeferredGameThreadWork on foreground.
+    }
+    detail::postOnGameThread([eventJson]() { invokeRegisteredRpcEventHandler(eventJson); });
+#else
+    detail::postOnGameThread([eventJson]() { invokeRegisteredRpcEventHandler(eventJson); });
+#endif
+#else
     RpcEventHandler handler;
     {
         std::lock_guard<std::mutex> lock(g_eventHandlerMutex);
@@ -648,7 +751,24 @@ void onNativeRpcEventFromBridge(const std::string& eventJson) {
         return;
     }
     detail::postOnGameThread([handler, eventJson]() { handler(eventJson); });
+#endif
 }
+
+#if !defined(AF_RPC_HEADLESS_TEST) && (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+
+// Called from flushDeferredGameThreadWork when the game loop is live again.
+void repostDeferredRpcEvents() {
+    std::vector<std::string> pending;
+    {
+        std::lock_guard<std::mutex> lock(g_deferredRpcEventsMutex);
+        pending = std::move(g_deferredRpcEvents);
+    }
+    for (const std::string& eventJson : pending) {
+        detail::postOnGameThread([eventJson]() { invokeRegisteredRpcEventHandler(eventJson); });
+    }
+}
+
+#endif
 
 #if defined(AF_RPC_HEADLESS_TEST)
 
@@ -1085,6 +1205,7 @@ std::function<void(DeepLinkData)> deepLinkHandlerSnapshot() {
 
 #if !defined(AF_RPC_HEADLESS_TEST) && (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
 
+// Invoked on Android main thread from AppsFlyerCocosRpcBridge (EventBus → nativeDeliverRpcEvent).
 extern "C" JNIEXPORT void JNICALL
 Java_com_appsflyer_cocos2dx_rpc_AppsFlyerCocosRpcBridge_nativeDeliverRpcEvent(
     JNIEnv* env,
