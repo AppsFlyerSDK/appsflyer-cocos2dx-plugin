@@ -27,6 +27,7 @@
 #import "cocos2d.h"
 #import "AppDelegate.h"
 #import "RootViewController.h"
+#import <TargetConditionals.h>
 
 #if __has_include("AppsFlyerCocos2dX-Swift.h")
 #import "AppsFlyerCocos2dX-Swift.h"
@@ -42,6 +43,38 @@
 // cocos2d application instance
 static AppDelegate s_sharedApplication;
 
+// Optional CI path: `simctl launch … -deepLinkURL` does not call openURL; replay when the arg is
+// present (never in App Store / normal Xcode Run). Harmless no-op when the arg is absent.
+static NSURL *AppsFlyerSimctlDeepLinkFromLaunchArguments() {
+    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
+    NSUInteger idx = [args indexOfObject:@"-deepLinkURL"];
+    if (idx != NSNotFound && idx + 1 < args.count) {
+        NSMutableString *combined = [NSMutableString stringWithString:args[idx + 1]];
+        for (NSUInteger i = idx + 2; i < args.count; i++) {
+            NSString *part = args[i];
+            if ([part hasPrefix:@"-"]) {
+                break;
+            }
+            [combined appendFormat:@"&%@", part];
+        }
+        return [NSURL URLWithString:combined];
+    }
+    NSString *fromDefaults = [NSUserDefaults.standardUserDefaults stringForKey:@"deepLinkURL"];
+    if (fromDefaults.length > 0) {
+        return [NSURL URLWithString:fromDefaults];
+    }
+    return nil;
+}
+
+static void AppsFlyerScheduleSimctlDeepLinkReplay(AppController *controller, NSURL *url) {
+    if (controller == nil || url == nil) {
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [controller application:UIApplication.sharedApplication openURL:url options:@{}];
+    });
+}
+
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
 
 #if __has_include("AppsFlyerCocos2dX-Swift.h")
@@ -49,19 +82,18 @@ static AppDelegate s_sharedApplication;
     [[AppsFlyerCocosAttribution shared] handleLaunchOptions:launchOptions];
 #endif
 
-    cocos2d::Application *app = cocos2d::Application::getInstance();
-    
-    // The userNotificationTypes below is just an example and may be changed depending on the app
-    UIUserNotificationType userNotificationTypes = (UIUserNotificationTypeAlert |
-                                                    UIUserNotificationTypeBadge |
+    // Sample legacy push registration — skip on Simulator so unattended E2E is not blocked on the alert.
+    // Production device builds (and integrators who copy this block) still register as usual.
+#if !TARGET_OS_SIMULATOR
+    UIUserNotificationType userNotificationTypes = (UIUserNotificationTypeAlert | UIUserNotificationTypeBadge |
                                                     UIUserNotificationTypeSound);
-    UIUserNotificationSettings *settings = [UIUserNotificationSettings settingsForTypes:userNotificationTypes
-                                                                             categories:nil];
+    UIUserNotificationSettings *settings =
+        [UIUserNotificationSettings settingsForTypes:userNotificationTypes categories:nil];
     [application registerUserNotificationSettings:settings];
     [application registerForRemoteNotifications];
-    
-    // if you do not use push notificaiton in your app, uncomment the following line
-    //application.applicationIconBadgeNumber = 0;
+#endif
+
+    cocos2d::Application *app = cocos2d::Application::getInstance();
     
     // Initialize the GLView attributes
     app->initGLContextAttrs();
@@ -96,7 +128,12 @@ static AppDelegate s_sharedApplication;
     // IMPORTANT: Setting the GLView should be done after creating the RootViewController
     cocos2d::GLView *glview = cocos2d::GLViewImpl::createWithEAGLView((__bridge void *)_viewController.view);
     cocos2d::Director::getInstance()->setOpenGLView(glview);
-    
+
+    NSURL *simctlDeepLink = AppsFlyerSimctlDeepLinkFromLaunchArguments();
+    if (simctlDeepLink != nil) {
+        AppsFlyerScheduleSimctlDeepLinkReplay(self, simctlDeepLink);
+    }
+
     //run the cocos2d-x game scene
     app->run();
 

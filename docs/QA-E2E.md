@@ -74,8 +74,8 @@ Case A build notes (link paths, simulator **x86_64** on Apple Silicon): see [iOS
 
 | Topic | Behavior |
 | --- | --- |
-| **Push permission alert** | CMake defines **`AF_QA_SAMPLE`** on the iOS sample target — push registration in `AppController` is **skipped** so unattended runs are not blocked on the notification dialog. |
-| **`simctl launch -deepLinkURL`** | Parsed at launch; after **5s** `AppController` replays via `application:openURL:options:` (same pattern as the Flutter example E2E app). |
+| **Push permission alert** | Sample `AppController` skips legacy push registration on **Simulator** only (`TARGET_OS_SIMULATOR`) so unattended E2E is not blocked on the notification dialog. |
+| **`simctl launch -deepLinkURL`** | Parsed at launch from `ProcessInfo.arguments`; after **5s** `AppController` replays via `application:openURL:options:` (Flutter example pattern). |
 | **HTTP 200 checks** | Android uses native SDK log lines (`response code:200`). iOS counts the three auto event **`[AF_QA][logEvent…] result: SUCCESS`** lines (explicit patterns — avoid `[^\]]` in regex; macOS `grep -E` mishandles it). Checks use `"platforms": ["ios"]` / `["android"]`. |
 
 ## Deep links (E2E phases 2–3)

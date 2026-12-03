@@ -20,7 +20,7 @@ Contract reference: [appsflyer-mobile-plugin-tooling `rc-release-contract.md`](h
 
 Required inputs:
 
-- `base_branch` — default `DELIVERY-132096-sdk7-rpc` until SDK 7 merges to `master`
+- `base_branch` — default `master`
 - `plugin_version` — e.g. `7.0.0-rc1`
 - `ios_rpc_version`, `ios_framework_version`, `android_sdk_bom_version`
 - `android_rpc_version` — optional strict bridge pin

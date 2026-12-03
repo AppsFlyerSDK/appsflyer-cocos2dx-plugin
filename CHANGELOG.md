@@ -3,7 +3,7 @@
 ## Unreleased (SDK 7)
 - **BREAKING:** macOS desktop is no longer supported. The plugin targets Android and iOS only with SDK 7 and AppsFlyer RPC.
 - Remove vendored SDK 6 `libAppsFlyer` static library and headers, legacy `Classes/Strict` tree, unused `AppsFlyerProxyX`, Swift compatibility stubs for the static lib, and the manual `proj.ios_mac/AppsFlyerCocos2dX.xcodeproj` (use CMake-generated Xcode + SwiftPM).
-- **iOS:** Swift Package Manager for **AppsFlyerRPC** + **AppsFlyerLib-Static** (iOS **15.0+**; pins in `version/ios-spm-versions.json`). Sample/CI: `./scripts/setup-ios-spm.sh` after `cmake`, build with `-derivedDataPath` (see `docs/Migration-Guide.md`).
+- **iOS:** Swift Package Manager for **AppsFlyerRPC** + **AppsFlyerLib-Static** (iOS **15.0+**; pins in `version/ios-spm-versions.json`). **Case A (CMake sample):** `./scripts/setup-ios-spm.sh` after every `cmake -B` — injects SPM, clears legacy build locations, and points static-lib link flags at `$(BUILT_PRODUCTS_DIR)` for `-derivedDataPath` builds; simulator on Apple Silicon uses **x86_64** (cocos2d prebuilt limitation). See `docs/iOS-README.md` (Case A) and `docs/Migration-Guide.md`.
 - Drop CI workflow that validated vendored iOS header imports.
 - **BREAKING:** `AppsFlyerX` public API is schema-generated: methods return **`AppsFlyerTask`** with optional **`whenComplete`**. Removed **`initSdk()`** batching, legacy void listener setters, and hand-maintained `AppsFlyerXCore`. Use **`InitParams`**, **`register*Listener`**, and explicit init order (see `docs/Migration-Guide.md`).
 - Schema-driven codegen: `tools/af-schema-compiler`, **79** Cocos RPC methods, pinned `schema/appsflyer-plugins-rpc-schema.json`.

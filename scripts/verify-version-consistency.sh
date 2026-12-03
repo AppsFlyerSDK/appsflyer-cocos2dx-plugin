@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Assert version surfaces agree with version/plugin-version.json.
+# Assert every version pin in the repo matches version/plugin-version.json
+# (not a check that iOS RPC == framework or Android BOM == bridge).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

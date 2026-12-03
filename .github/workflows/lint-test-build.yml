@@ -1,0 +1,111 @@
+name: Lint, Test & Build
+
+on:
+  pull_request:
+    branches: [master, 'releases/**']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'internal-docs/**'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      skip_unit:
+        type: boolean
+        default: false
+      skip_builds:
+        type: boolean
+        default: false
+
+concurrency:
+  group: ltb-cocos-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify-version-consistency:
+    name: Verify version consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          chmod +x scripts/verify-version-consistency.sh
+          ./scripts/verify-version-consistency.sh
+
+  headless-cpp-tests:
+    name: Headless C++ tests
+    if: ${{ inputs.skip_unit != true }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          chmod +x scripts/run-af-task-tests.sh
+          ./scripts/run-af-task-tests.sh
+
+  android-unit-tests:
+    name: Android JVM unit tests
+    if: ${{ inputs.skip_unit != true }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+      - working-directory: proj.android-studio
+        run: ./gradlew :AppsFlyerCocos2dX:testDebugUnitTest
+
+  android-assemble:
+    name: Android assemble
+    if: ${{ inputs.skip_builds != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+      - run: |
+          chmod +x scripts/cocos-fetch-engine.sh
+          ./scripts/cocos-fetch-engine.sh
+      - working-directory: proj.android-studio
+        run: ./gradlew -PPROP_APP_ABI=x86 :AppsFlyerCocos2dX:assembleDebug
+
+  ios-build:
+    name: iOS CMake + SPM build
+    if: ${{ inputs.skip_builds != true }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          chmod +x scripts/cocos-fetch-engine.sh scripts/setup-ios-spm.sh
+          ./scripts/cocos-fetch-engine.sh
+          BUILD_DIR=build-ci-ios
+          cmake -B "$BUILD_DIR" -GXcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphonesimulator \
+            -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.6
+          ./scripts/setup-ios-spm.sh "$BUILD_DIR"
+          xcodebuild -project "$BUILD_DIR/AppsFlyerCocos2dX.xcodeproj" \
+            -scheme AppsFlyerCocos2dX -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$BUILD_DIR/DerivedData" \
+            -clonedSourcePackagesDirPath "$BUILD_DIR/SourcePackages" \
+            CODE_SIGNING_ALLOWED=NO
+
+  schema-codegen-parity:
+    name: Schema codegen parity (committed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify committed schema matches generated C++
+        run: |
+          chmod +x scripts/verify-schema-codegen.sh
+          ./scripts/verify-schema-codegen.sh

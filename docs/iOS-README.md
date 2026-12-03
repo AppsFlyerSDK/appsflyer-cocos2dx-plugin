@@ -340,7 +340,7 @@ Choose the variant when you **link** the SDK, not via `setDisableAdvertisingIden
 | `Packages are not supported when using legacy build locations` | **CMake (Case A):** re-run `setup-ios-spm.sh`. **Manual Xcode:** File → Project Settings → Build Location → **Default** |
 | Linker: **no such file `…/lib/Debug/libcocos2d.a`** (or other `libext_*.a` under `lib/Debug`) | **Case A + `-derivedDataPath`:** archives live under DerivedData **`Build/Products`**, not `lib/Debug`. Re-run **`./scripts/setup-ios-spm.sh <build-dir>`** after `cmake` so `OTHER_LDFLAGS` use **`$(BUILT_PRODUCTS_DIR)`**. |
 | Linker: **building for iOS-simulator, but linking … built for iOS** (e.g. chipmunk prebuilt) | **Case A simulator:** use **`-DCMAKE_OSX_ARCHITECTURES=x86_64`** and an x86_64 Simulator (see [Case A — Simulator](#case-a--cmake-sample)). Device **`iphoneos`** builds keep **arm64**. |
-| **E2E deep link** (`simctl launch … -deepLinkURL`) | **Sample only** (`AF_QA_SAMPLE`): URL is replayed via `openURL` ~5s after launch — see [`docs/QA-E2E.md`](QA-E2E.md). Production games should use real `openURL` / universal links, not launch args. |
+| **E2E deep link** (`simctl launch … -deepLinkURL`) | **CI only**: if `-deepLinkURL` is in launch args, sample `AppController` replays via `openURL` ~5s later (no compile flag; no-op for normal launches). Production: use `openURL` / universal links below — see [`docs/QA-E2E.md`](QA-E2E.md). |
 | Undefined schema symbols | Compile `AppsFlyerRpcSchema.generated.cpp` |
 | SPM missing after cmake | Re-run `./scripts/setup-ios-spm.sh` |
 | RPC/Framework version mismatch | Update **both** pins in `version/ios-spm-versions.json` |

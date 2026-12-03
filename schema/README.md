@@ -1,5 +1,7 @@
 # RPC schema
 
+**CI (public repo):** GitHub Actions never downloads from GAR. PR/RC builds only verify that committed `schema/appsflyer-plugins-rpc-schema.json` matches generated C++ (`./scripts/verify-schema-codegen.sh`). Refresh schema and run codegen **locally**, then commit.
+
 - **Committed contract:** `appsflyer-plugins-rpc-schema.json` (`schemaVersion` must match `rpc-schema.version`).
 - **Pin:** `rpc-schema.version` — Maven artifact version for `com.appsflyer.plugins:appsflyer-plugins-rpc-schema` (currently **1.2.0**).
 

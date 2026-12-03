@@ -1,0 +1,85 @@
+# =============================================================================
+# iOS E2E — RC-E2E (.af-e2e/test-plan.json)
+# =============================================================================
+
+name: iOS E2E
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        type: string
+        default: ''
+      run_scenarios:
+        type: boolean
+        default: true
+      scenario_phase:
+        type: string
+        default: ''
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        default: ''
+      run_scenarios:
+        type: boolean
+        default: true
+      scenario_phase:
+        type: string
+        default: ''
+    secrets:
+      ENV_FILE:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e-ios:
+    name: E2E Tests (iOS)
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      ENV_FILE: ${{ secrets.ENV_FILE }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.ref }}
+      - run: |
+          chmod +x scripts/*.sh
+          if [[ -z "${ENV_FILE:-}" ]]; then
+            echo "::notice::ENV_FILE secret is unset."
+          fi
+          ./scripts/cocos-prepare-qa-env.sh
+          ./scripts/cocos-build-e2e.sh ios
+      - name: Boot simulator
+        if: ${{ inputs.run_scenarios != false }}
+        run: |
+          xcrun simctl shutdown all || true
+          UDID=$(xcrun simctl list -j devices available | jq -r '
+            .devices | to_entries | map(select(.key | test("iOS-1[78]"))) | sort_by(.key) | reverse
+            | .[0].value | map(select(.name | test("^iPhone 1[5-7]$"))) | .[0].udid // empty')
+          [[ -z "$UDID" ]] && UDID=$(xcrun simctl list -j devices available | jq -r '.devices[][] | select(.name|test("^iPhone")) | .udid' | head -1)
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          echo "IOS_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+      - name: Run iOS E2E
+        if: ${{ inputs.run_scenarios != false }}
+        env:
+          SCENARIO_PHASE: ${{ inputs.scenario_phase }}
+        run: |
+          if [[ -n "${SCENARIO_PHASE:-}" ]]; then
+            ./scripts/af-scenario-runner.sh --platform ios --plan .af-e2e/test-plan.json --phase "$SCENARIO_PHASE" --verbose
+          else
+            ./scripts/af-scenario-runner.sh --platform ios --plan .af-e2e/test-plan.json --verbose
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-report-${{ github.run_number }}-ios
+          path: .af-e2e/reports/
+          if-no-files-found: warn

@@ -160,8 +160,6 @@ target_include_directories(${APP_NAME}
 )
 if(APPLE AND IOS)
     target_include_directories(${APP_NAME} PRIVATE proj.ios_mac/ios/rpc)
-    # Sample QA app: skip push permission prompt; enable simctl -deepLinkURL E2E replay.
-    target_compile_definitions(${APP_NAME} PRIVATE AF_QA_SAMPLE=1)
 endif()
 
 # iOS SDK 7 RPC (AppsFlyerRPC via SwiftPM — run scripts/setup-ios-spm.sh after cmake)

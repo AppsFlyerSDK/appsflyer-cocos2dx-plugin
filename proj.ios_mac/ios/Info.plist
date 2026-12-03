@@ -67,7 +67,7 @@
 			<string>com.appsflyer.AppsFlyerCocos2dX</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>afcocos</string>
+				<string>afqa-cocos</string>
 			</array>
 		</dict>
 	</array>
