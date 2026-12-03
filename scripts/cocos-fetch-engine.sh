@@ -10,6 +10,7 @@ if [[ -d "${COCOS_DIR}/cocos" ]]; then
   "${ROOT}/scripts/cocos-download-external-deps.sh"
   "${ROOT}/scripts/patch-cocos-android-for-agp8.sh"
   "${ROOT}/scripts/patch-cocos-ios-iconv.sh"
+  "${ROOT}/scripts/patch-cocos-ios-audiocache.sh"
   exit 0
 fi
 
