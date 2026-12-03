@@ -6,6 +6,7 @@ cd "${GITHUB_WORKSPACE:?}"
 chmod +x scripts/*.sh
 
 export PLUGIN_GIT_REF="v${SMOKE_PLUGIN_VERSION:?}"
+export PROP_APP_ABI=x86
 
 ./scripts/cocos-prepare-qa-env.sh
 ./scripts/check-emulator-dns.sh
