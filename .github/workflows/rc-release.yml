@@ -1,0 +1,83 @@
+# Master stub: manual RC Release until SDK7 RC CI merges to master.
+name: RC Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      implementation_ref:
+        description: Branch containing the full RC Release workflow
+        type: string
+        default: DELIVERY-135393-sdk7-rpc-phase3
+      base_branch:
+        description: Base branch to cut the release from
+        required: true
+        type: string
+        default: master
+      plugin_version:
+        description: Plugin RC version (X.Y.Z-rcN)
+        required: true
+        type: string
+      ios_rpc_version:
+        description: iOS AppsFlyerRPC version
+        required: true
+        type: string
+      ios_framework_version:
+        description: iOS AppsFlyerLib-Static version
+        required: true
+        type: string
+      android_sdk_bom_version:
+        description: Android af-android-sdk-bom
+        required: true
+        type: string
+      android_rpc_version:
+        description: Android af-android-plugin-bridge (optional)
+        required: false
+        type: string
+        default: ''
+      skip_unit:
+        type: boolean
+        default: false
+      skip_builds:
+        type: boolean
+        default: false
+      skip_e2e:
+        type: boolean
+        default: false
+      dry_run:
+        description: Skip GitHub prerelease + PR (rehearsal)
+        type: boolean
+        default: true
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: rc-release-stub-${{ github.event.inputs.plugin_version }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: Dispatch full RC Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger implementation workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMPL_REF: ${{ inputs.implementation_ref }}
+        run: |
+          set -euo pipefail
+          gh workflow run rc-release.yml \
+            --repo "${GITHUB_REPOSITORY}" \
+            --ref "${IMPL_REF}" \
+            -f "base_branch=${{ inputs.base_branch }}" \
+            -f "plugin_version=${{ inputs.plugin_version }}" \
+            -f "ios_rpc_version=${{ inputs.ios_rpc_version }}" \
+            -f "ios_framework_version=${{ inputs.ios_framework_version }}" \
+            -f "android_sdk_bom_version=${{ inputs.android_sdk_bom_version }}" \
+            -f "android_rpc_version=${{ inputs.android_rpc_version }}" \
+            -f "skip_unit=${{ inputs.skip_unit }}" \
+            -f "skip_builds=${{ inputs.skip_builds }}" \
+            -f "skip_e2e=${{ inputs.skip_e2e }}" \
+            -f "dry_run=${{ inputs.dry_run }}"
+          echo "::notice::Dispatched rc-release.yml on ref ${IMPL_REF}."

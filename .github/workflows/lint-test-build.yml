@@ -1,0 +1,43 @@
+# Master stub: exposes "Lint, Test & Build" in Actions until SDK7 RC CI merges.
+# Dispatches the full workflow on implementation_ref (default: phase-3 branch).
+name: Lint, Test & Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      implementation_ref:
+        description: Branch or tag containing the full workflow file
+        type: string
+        default: DELIVERY-135393-sdk7-rpc-phase3
+      skip_unit:
+        type: boolean
+        default: false
+      skip_builds:
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: ltb-stub-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: Dispatch full Lint, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger implementation workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMPL_REF: ${{ inputs.implementation_ref }}
+        run: |
+          set -euo pipefail
+          gh workflow run lint-test-build.yml \
+            --repo "${GITHUB_REPOSITORY}" \
+            --ref "${IMPL_REF}" \
+            -f "skip_unit=${{ inputs.skip_unit }}" \
+            -f "skip_builds=${{ inputs.skip_builds }}"
+          echo "::notice::Dispatched lint-test-build.yml on ref ${IMPL_REF}. Open Actions and filter by that branch to monitor the run."
