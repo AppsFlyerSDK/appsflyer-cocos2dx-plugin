@@ -55,9 +55,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
           cache: 'gradle'
-      - run: |
-          chmod +x scripts/cocos-fetch-engine.sh
-          ./scripts/cocos-fetch-engine.sh
+      - uses: ./.github/actions/cocos-engine-cache
       - working-directory: proj.android-studio
         run: ./gradlew :AppsFlyerCocos2dX:testDebugUnitTest
 
@@ -73,9 +71,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
           cache: 'gradle'
-      - run: |
-          chmod +x scripts/cocos-fetch-engine.sh
-          ./scripts/cocos-fetch-engine.sh
+      - uses: ./.github/actions/cocos-engine-cache
       - working-directory: proj.android-studio
         run: ./gradlew -PPROP_APP_ABI=x86 :AppsFlyerCocos2dX:assembleDebug
 
@@ -86,9 +82,12 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
+      - uses: ./.github/actions/cocos-engine-cache
+      - uses: ./.github/actions/ios-spm-cache
+        with:
+          build-dir: build-ci-ios
       - run: |
-          chmod +x scripts/cocos-fetch-engine.sh scripts/setup-ios-spm.sh
-          ./scripts/cocos-fetch-engine.sh
+          chmod +x scripts/setup-ios-spm.sh
           BUILD_DIR=build-ci-ios
           cmake -B "$BUILD_DIR" -GXcode \
             -DCMAKE_SYSTEM_NAME=iOS \

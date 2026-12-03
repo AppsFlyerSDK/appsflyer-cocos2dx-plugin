@@ -1,0 +1,19 @@
+# Restore SwiftPM checkouts for AppsFlyerRPC iOS CMake builds (macOS jobs only).
+name: iOS SPM cache
+description: Cache SourcePackages for setup-ios-spm / xcodebuild
+
+inputs:
+  build-dir:
+    description: CMake/Xcode build directory (e.g. build-ci-ios or build-sim)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Restore SwiftPM packages
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.build-dir }}/SourcePackages
+        key: cocos-ios-spm-${{ inputs.build-dir }}-${{ hashFiles('version/plugin-version.json', 'scripts/setup-ios-spm.sh', 'scripts/ios/inject_spm_into_xcodeproj.py') }}
+        restore-keys: |
+          cocos-ios-spm-${{ inputs.build-dir }}-

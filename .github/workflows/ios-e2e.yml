@@ -49,6 +49,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref != '' && inputs.ref || github.ref }}
+      - uses: ./.github/actions/cocos-engine-cache
+      - uses: ./.github/actions/ios-spm-cache
+        with:
+          build-dir: build-sim
       - run: |
           chmod +x scripts/*.sh
           if [[ -z "${ENV_FILE:-}" ]]; then

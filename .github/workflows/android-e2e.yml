@@ -61,6 +61,7 @@ jobs:
             platforms;android-34
             platform-tools
             build-tools;34.0.0
+      - uses: ./.github/actions/cocos-engine-cache
       - name: Build Cocos sample (Android)
         env:
           ENV_FILE: ${{ secrets.ENV_FILE }}

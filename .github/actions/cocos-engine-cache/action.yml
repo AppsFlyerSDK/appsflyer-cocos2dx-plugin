@@ -1,0 +1,32 @@
+# Restore/save cocos2d/ + external prebuilts (clone, ~150MB zip, CI patches).
+# Invalidate by bumping version/cocos2d-engine.lock.json or changing patch scripts.
+name: Cocos engine cache
+description: Restore or populate cocos2d-x engine tree for CI builds
+
+runs:
+  using: composite
+  steps:
+    - name: Restore cocos2d tree
+      id: engine-cache
+      uses: actions/cache@v4
+      with:
+        path: cocos2d
+        key: cocos2d-engine-${{ hashFiles('version/cocos2d-engine.lock.json', 'scripts/cocos-fetch-engine.sh', 'scripts/cocos-download-external-deps.sh', 'scripts/patch-cocos-*.sh') }}
+        restore-keys: |
+          cocos2d-engine-
+    - name: Fetch and patch engine (cache miss)
+      if: steps.engine-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        chmod +x scripts/cocos-fetch-engine.sh scripts/cocos-download-external-deps.sh scripts/patch-cocos-*.sh 2>/dev/null || true
+        ./scripts/cocos-fetch-engine.sh
+    - name: Re-apply patches (cache hit)
+      if: steps.engine-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        chmod +x scripts/patch-cocos-*.sh 2>/dev/null || true
+        ./scripts/patch-cocos-android-for-agp8.sh
+        ./scripts/patch-cocos-ios-iconv.sh
+        ./scripts/patch-cocos-ios-audiocache.sh
