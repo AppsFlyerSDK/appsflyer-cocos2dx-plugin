@@ -82,7 +82,8 @@ jobs:
         env:
           SCENARIO_PHASE: ${{ inputs.scenario_phase }}
         with:
-          api-level: 34
+          # google_apis;x86 images are not published for API 34+; Cocos prebuilts are x86 (not x86_64).
+          api-level: 30
           arch: x86
           target: google_apis
           avd-name: cocos-e2e
