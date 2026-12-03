@@ -90,6 +90,8 @@ proj.ios_mac/*.xcodeproj/xcuserdata/
 
 # Sample Apps folder 
 build/*
+build-sim/
+build-sim-x86/
 build-device/
 build-device/SourcePackages/
 build-device/DerivedData/
@@ -121,6 +123,7 @@ proj.win32/Release.*/
 
 # others
 cocos2d
+examples/qa-smoke-cocos/plugin/
 Build-ios
 
 .vscode/

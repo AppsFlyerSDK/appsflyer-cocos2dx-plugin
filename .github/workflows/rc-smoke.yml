@@ -116,10 +116,13 @@ jobs:
         with:
           ref: ${{ needs.decide.outputs.release_branch }}
           fetch-depth: 0
-      - name: Enable KVM
+      - name: Enable KVM group perms
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger || true
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
       - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
@@ -139,7 +142,7 @@ jobs:
           avd-name: cocos-rc-smoke
           force-avd-creation: true
           emulator-boot-timeout: 420
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -dns-server 8.8.8.8,1.1.1.1
+          emulator-options: -dns-server 8.8.8.8,1.1.1.1 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -accel on
           script: bash "${GITHUB_WORKSPACE}/scripts/ci-android-rc-smoke.sh"
       - uses: actions/upload-artifact@v4
         if: always()
