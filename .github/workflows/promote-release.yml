@@ -1,0 +1,23 @@
+# Master stub: placeholder until SDK7 RC CI merges (label-triggered promote).
+name: Promote Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      implementation_ref:
+        description: Branch that will own the real Promote Release after merge
+        type: string
+        default: DELIVERY-135393-sdk7-rpc-phase3
+
+permissions:
+  contents: read
+
+jobs:
+  info:
+    name: Stub (no promote on master yet)
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "Promote Release is not active on master until SDK7 RC workflows merge."
+          echo "Implementation branch: ${{ inputs.implementation_ref }}"
+          echo "After merge, apply label pass QA ready for deploy on a releases/* PR to promote."

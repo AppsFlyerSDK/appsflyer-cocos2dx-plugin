@@ -1,0 +1,43 @@
+# Master stub: manual Production Release until SDK7 RC CI merges to master.
+name: Production Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      implementation_ref:
+        description: Branch containing the full Production Release workflow
+        type: string
+        default: DELIVERY-135393-sdk7-rpc-phase3
+      version:
+        description: Version X.Y.Z (must match plugin-version.json)
+        required: true
+        type: string
+      dry_run:
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: production-release-stub-${{ github.event.inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: Dispatch full Production Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger implementation workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMPL_REF: ${{ inputs.implementation_ref }}
+        run: |
+          set -euo pipefail
+          gh workflow run production-release.yml \
+            --repo "${GITHUB_REPOSITORY}" \
+            --ref "${IMPL_REF}" \
+            -f "version=${{ inputs.version }}" \
+            -f "dry_run=${{ inputs.dry_run }}"
+          echo "::notice::Dispatched production-release.yml on ref ${IMPL_REF}."

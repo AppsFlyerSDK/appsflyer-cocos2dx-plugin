@@ -1,0 +1,44 @@
+# Master stub: manual RC Smoke until SDK7 RC CI merges to master.
+name: RC Smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      implementation_ref:
+        description: Branch containing the full RC Smoke workflow
+        type: string
+        default: DELIVERY-135393-sdk7-rpc-phase3
+      rc_version:
+        description: Published RC version (X.Y.Z-rcN)
+        required: true
+        type: string
+      release_branch:
+        description: Release branch (releases/...)
+        required: true
+        type: string
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: rc-smoke-stub-${{ github.event.inputs.rc_version }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: Dispatch full RC Smoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger implementation workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMPL_REF: ${{ inputs.implementation_ref }}
+        run: |
+          set -euo pipefail
+          gh workflow run rc-smoke.yml \
+            --repo "${GITHUB_REPOSITORY}" \
+            --ref "${IMPL_REF}" \
+            -f "rc_version=${{ inputs.rc_version }}" \
+            -f "release_branch=${{ inputs.release_branch }}"
+          echo "::notice::Dispatched rc-smoke.yml on ref ${IMPL_REF}."

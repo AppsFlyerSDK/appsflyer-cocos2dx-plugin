@@ -1,0 +1,23 @@
+# Master stub: placeholder until SDK7 RC CI merges (PR gate runs on implementation branch).
+name: RC Smoke Gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      implementation_ref:
+        description: Branch that will own the real RC Smoke Gate after merge
+        type: string
+        default: DELIVERY-135393-sdk7-rpc-phase3
+
+permissions:
+  contents: read
+
+jobs:
+  info:
+    name: Stub (no PR gate on master yet)
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "RC Smoke Gate is not active on master until SDK7 RC workflows merge."
+          echo "Implementation branch: ${{ inputs.implementation_ref }}"
+          echo "After merge, this workflow will wait for rc-smoke/github on releases/* PRs."
