@@ -132,7 +132,7 @@ jobs:
           SMOKE_PLUGIN_VERSION: ${{ needs.decide.outputs.rc_version }}
           ENV_FILE: ${{ secrets.ENV_FILE }}
         with:
-          api-level: 34
+          api-level: 30
           arch: x86
           target: google_apis
           avd-name: cocos-rc-smoke
