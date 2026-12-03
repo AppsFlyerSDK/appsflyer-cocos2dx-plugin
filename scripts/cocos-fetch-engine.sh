@@ -24,7 +24,5 @@ git clone --depth 1 --branch cocos2d-x-4.0 https://github.com/cocos2d/cocos2d-x.
 "${ROOT}/scripts/cocos-download-external-deps.sh"
 
 if [[ -d "${COCOS_DIR}/cocos" ]]; then
-  "${ROOT}/scripts/patch-cocos-android-for-agp8.sh"
-  "${ROOT}/scripts/patch-cocos-ios-iconv.sh"
-  "${ROOT}/scripts/patch-cocos-ios-audiocache.sh"
+  apply_cocos_ci_patches
 fi
