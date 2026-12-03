@@ -9,6 +9,7 @@ if [[ -d "${COCOS_DIR}/cocos" ]]; then
   echo "cocos2d already present at ${COCOS_DIR}"
   "${ROOT}/scripts/cocos-download-external-deps.sh"
   "${ROOT}/scripts/patch-cocos-android-for-agp8.sh"
+  "${ROOT}/scripts/patch-cocos-ios-iconv.sh"
   exit 0
 fi
 
@@ -19,4 +20,5 @@ git clone --depth 1 --branch cocos2d-x-4.0 https://github.com/cocos2d/cocos2d-x.
 
 if [[ -d "${COCOS_DIR}/cocos" ]]; then
   "${ROOT}/scripts/patch-cocos-android-for-agp8.sh"
+  "${ROOT}/scripts/patch-cocos-ios-iconv.sh"
 fi

@@ -55,6 +55,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
           cache: 'gradle'
+      - run: |
+          chmod +x scripts/cocos-fetch-engine.sh
+          ./scripts/cocos-fetch-engine.sh
       - working-directory: proj.android-studio
         run: ./gradlew :AppsFlyerCocos2dX:testDebugUnitTest
 
