@@ -599,6 +599,22 @@ std::string escapeJsonString(const std::string& value) {
     return oss.str();
 }
 
+std::string encodeJsonNumber(double value) {
+    std::ostringstream oss;
+    oss.imbue(std::locale::classic());
+    oss << std::setprecision(17) << value;
+    return oss.str();
+}
+
+std::string encodeJsonInt64(std::int64_t value) {
+    char buf[32];
+    const int len = std::snprintf(buf, sizeof(buf), "%" PRId64, value);
+    if (len > 0 && len < static_cast<int>(sizeof(buf))) {
+        return std::string(buf, static_cast<size_t>(len));
+    }
+    return std::to_string(value);
+}
+
 std::string encodeStringArrayJson(const std::vector<std::string>& values) {
     std::ostringstream oss;
     oss << "[";
@@ -640,7 +656,7 @@ std::string encodeValueJson(const cocos2d::Value& v) {
         return std::to_string(v.asInt());
     case cocos2d::Value::Type::FLOAT:
     case cocos2d::Value::Type::DOUBLE:
-        return std::to_string(v.asDouble());
+        return encodeJsonNumber(v.asDouble());
     case cocos2d::Value::Type::MAP:
         return encodeValueMapJson(v.asValueMap());
     case cocos2d::Value::Type::VECTOR: {

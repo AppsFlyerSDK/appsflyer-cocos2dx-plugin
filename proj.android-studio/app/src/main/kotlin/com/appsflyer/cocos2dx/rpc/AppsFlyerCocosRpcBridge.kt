@@ -94,6 +94,9 @@ object AppsFlyerCocosRpcBridge {
         val request = JSONObject(requestJson)
         val method = request.getString("method")
         val params = request.optJSONObject("params") ?: JSONObject()
+        if (Looper.myLooper() == Looper.getMainLooper() && isBlockingRpc(method, params)) {
+            return normalizeRpcError(503, "Blocking RPC not allowed on main thread")
+        }
         val executor = if (isBlockingRpc(method, params)) blockingRpcExecutor else rpcExecutor
         val resultRef = AtomicReference<String>()
         val errorRef = AtomicReference<Throwable>()

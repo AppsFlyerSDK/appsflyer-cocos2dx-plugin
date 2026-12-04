@@ -93,9 +93,7 @@ void AppDelegate::applicationDidEnterBackground() {
 void AppDelegate::applicationWillEnterForeground() {
     Director::getInstance()->startAnimation();
 
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
     appsflyer::detail::flushDeferredGameThreadWork();
-#endif
 
 #if USE_AUDIO_ENGINE
     AudioEngine::resumeAll();

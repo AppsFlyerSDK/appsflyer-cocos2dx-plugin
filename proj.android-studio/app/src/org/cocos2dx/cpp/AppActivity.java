@@ -37,6 +37,7 @@ public class AppActivity extends Cocos2dxActivity {
         // Before Cocos runs native applicationDidFinishLaunching (GL init), RPC needs Activity/app context.
         AppsFlyerCocosRpcBridge.onActivityCreated(this);
         super.onCreate(savedInstanceState);
+        AppsFlyerCocosRpcBridge.forwardViewIntentIfPresent(getIntent());
     }
 
     /**

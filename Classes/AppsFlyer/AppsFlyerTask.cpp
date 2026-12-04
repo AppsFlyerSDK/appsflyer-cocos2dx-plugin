@@ -1,5 +1,6 @@
 #include "AppsFlyerTask.h"
 
+#include "AppsFlyer/AppsFlyerRpc.h"
 #include "AppsFlyerTaskState.h"
 
 void AppsFlyerTaskState::addCompletion(AppsFlyerCompletion callback) {
@@ -18,7 +19,9 @@ void AppsFlyerTaskState::addCompletion(AppsFlyerCompletion callback) {
         }
     }
     if (alreadyDone) {
-        callback(snapshot);
+        appsflyer::detail::postOnGameThread([callback = std::move(callback), snapshot]() {
+            callback(snapshot);
+        });
     }
 }
 
