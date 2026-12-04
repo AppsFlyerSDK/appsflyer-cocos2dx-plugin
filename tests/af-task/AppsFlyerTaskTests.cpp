@@ -5,6 +5,8 @@
 
 #include <atomic>
 #include <cstdio>
+#include <locale>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -235,6 +237,66 @@ static void test_unregister_conversion_clears_cpp_handler() {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     EXPECT(successCalls.load() == 0);
+}
+
+static bool trySetFrenchLocale(std::locale* outPrevious) {
+    try {
+        *outPrevious = std::locale::global(std::locale("fr_FR.UTF-8"));
+        return true;
+    } catch (...) {
+        try {
+            *outPrevious = std::locale::global(std::locale("fr_FR"));
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
+}
+
+static void test_json_number_encoding_ignores_global_locale() {
+    std::locale previous;
+    const bool french = trySetFrenchLocale(&previous);
+    struct LocaleGuard {
+        std::locale saved;
+        bool active;
+        ~LocaleGuard() {
+            if (active) {
+                try {
+                    std::locale::global(saved);
+                } catch (...) {
+                }
+            }
+        }
+    } guard{previous, french};
+
+    if (french) {
+        std::ostringstream naive;
+        naive.imbue(std::locale());
+        naive << 1.2;
+        EXPECT(naive.str().find(',') != std::string::npos);
+    }
+
+    const std::string scalar = appsflyer::detail::encodeJsonNumber(1.2);
+    EXPECT(scalar.find('.') != std::string::npos);
+    EXPECT(scalar.find(',') == std::string::npos);
+
+    cocos2d::ValueMap nested;
+    nested["lat"] = cocos2d::Value(48.8566);
+    nested["lon"] = cocos2d::Value(2.3522);
+    cocos2d::ValueMap map;
+    map["revenue"] = cocos2d::Value(1.2);
+    map["coords"] = cocos2d::Value(nested);
+    const std::string json = appsflyer::detail::encodeValueMapJson(map);
+    EXPECT(json.find("1.2") != std::string::npos);
+    EXPECT(json.find("1,2") == std::string::npos);
+    EXPECT(json.find("48.8566") != std::string::npos);
+    const std::string lon = appsflyer::detail::encodeJsonNumber(2.3522);
+    EXPECT(lon.find('.') != std::string::npos);
+    EXPECT(lon.find(',') == std::string::npos);
+    EXPECT(json.find("\"lon\":") != std::string::npos);
+    EXPECT(json.find(lon) != std::string::npos);
+
+    EXPECT(appsflyer::detail::encodeJsonInt64(1700000000000LL) == "1700000000000");
 }
 
 static void test_decode_json_object_numbers_and_nesting() {
@@ -483,6 +545,7 @@ int main() {
     test_decode_conversion_event_payload();
     test_unregister_deep_link_clears_cpp_handler();
     test_unregister_conversion_clears_cpp_handler();
+    test_json_number_encoding_ignores_global_locale();
     test_decode_json_object_numbers_and_nesting();
     test_start_await_response_wires_param();
     test_log_ad_revenue_mediation_network_schema_value_map();

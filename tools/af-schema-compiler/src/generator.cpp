@@ -119,8 +119,12 @@ std::string emitInlineParamsJson(const SchemaMethod& method, const std::vector<P
         const std::string key = "\\\"" + jsonKey + "\\\"";
         if (f.cppType == "bool") {
             oss << "    oss << \"" << key << ":\" << (" << access << " ? \"true\" : \"false\");\n";
-        } else if (f.cppType == "int64_t" || f.cppType == "double") {
-            oss << "    oss << \"" << key << ":\" << " << access << ";\n";
+        } else if (f.cppType == "int64_t") {
+            oss << "    oss << \"" << key << ":\" << appsflyer::detail::encodeJsonInt64(" << access
+                << ");\n";
+        } else if (f.cppType == "double") {
+            oss << "    oss << \"" << key << ":\" << appsflyer::detail::encodeJsonNumber(" << access
+                << ");\n";
         } else if (!f.schemaEnumName.empty()) {
             const std::string schemaKeyFn = "appsflyer::detail::schemaKey_" + f.schemaEnumName;
             std::string wireExpr = schemaKeyFn + "(" + access + ")";

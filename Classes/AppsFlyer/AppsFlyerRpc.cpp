@@ -9,9 +9,13 @@
 #include <cctype>
 #include <cerrno>
 #include <climits>
+#include <cinttypes>
+#include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <functional>
+#include <iomanip>
+#include <locale>
 #include <mutex>
 #include <sstream>
 #include <string>
