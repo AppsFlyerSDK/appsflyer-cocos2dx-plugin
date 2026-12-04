@@ -39,16 +39,24 @@ public final class AppsFlyerCocosRpcBridge: NSObject {
 
         let semaphore = DispatchSemaphore(value: 0)
         var responseJson = AppsFlyerCocosRpcResponse.normalizeError(code: 504, message: "RPC timed out")
+        let completionLock = NSLock()
+        var allowPostTimeoutSideEffects = true
 
         AFCocosRPCBridge.executeJson(envelope) { raw in
+            completionLock.lock()
+            let allowSideEffects = allowPostTimeoutSideEffects
+            completionLock.unlock()
             responseJson = AppsFlyerCocosRpcResponse.normalizeBridgeResponse(raw)
-            if wireMethod == "initialize" {
+            if allowSideEffects, wireMethod == "initialize" {
                 AppsFlyerCocosRpcBridge.markAttributionBridgeReadyIfSucceeded(responseJson)
             }
             semaphore.signal()
         }
 
         if semaphore.wait(timeout: .now() + awaitTimeoutSeconds) == .timedOut {
+            completionLock.lock()
+            allowPostTimeoutSideEffects = false
+            completionLock.unlock()
             NSLog("%@: executeRpcBlocking timed out for %@", rpcLogTag, wireMethod)
         }
         return responseJson

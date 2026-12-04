@@ -202,13 +202,11 @@ private object AppsFlyerCocosEventBus {
     private var deliverToNative: ((String) -> Unit)? = null
 
     fun attach(deliver: (String) -> Unit) {
-        synchronized(lock) {
+        val replay = synchronized(lock) {
             deliverToNative = deliver
-            while (buffer.isNotEmpty()) {
-                val event = buffer.removeFirst()
-                postDeliver(event)
-            }
+            buffer.toList().also { buffer.clear() }
         }
+        replay.forEach { event -> mainHandler.post { postDeliver(event) } }
     }
 
     fun publish(eventJson: String) {

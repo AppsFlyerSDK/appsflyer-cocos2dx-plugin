@@ -183,8 +183,8 @@ static void AppsFlyerScheduleSimctlDeepLinkReplay(AppController *controller, NSU
 - (BOOL)application:(UIApplication *)application
 continueUserActivity:(NSUserActivity *)userActivity
   restorationHandler:(void (^)(NSArray<id<UIUserActivityRestoring>> *_Nullable))restorationHandler {
-    // Buffered deliveries omit restorationHandler.
-    [[AppsFlyerCocosAttribution shared] continueUserActivity:userActivity restorationHandler:nil];
+    [[AppsFlyerCocosAttribution shared] continueUserActivity:userActivity
+                                      restorationHandler:restorationHandler];
     return YES;
 }
 #endif

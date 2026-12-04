@@ -153,6 +153,8 @@ void postOnDirectorThread(const std::function<void()>& fn) {
     }
     auto director = cocos2d::Director::getInstance();
     if (director == nullptr || director->getScheduler() == nullptr) {
+        std::lock_guard<std::mutex> lock(g_deferredGameFnsMutex);
+        g_deferredGameThreadWork.push_back(fn);
         return;
     }
     if (!director->isValid()) {
@@ -175,6 +177,10 @@ void flushDeferredGameThreadWork() {
 #endif
     auto director = cocos2d::Director::getInstance();
     if (director == nullptr || director->getScheduler() == nullptr) {
+        std::lock_guard<std::mutex> lock(g_deferredGameFnsMutex);
+        for (auto& fn : pendingFns) {
+            g_deferredGameThreadWork.push_back(std::move(fn));
+        }
         return;
     }
     for (auto& fn : pendingFns) {
@@ -602,11 +608,9 @@ std::string encodeStringArrayJson(const std::vector<std::string>& values) {
     return oss.str();
 }
 
+std::string encodeValueJson(const cocos2d::Value& v);
+
 std::string encodeValueMapJson(const cocos2d::ValueMap& map) {
-#if defined(AF_RPC_HEADLESS_TEST)
-    (void)map;
-    return "{}";
-#else
     std::ostringstream oss;
     oss << "{";
     bool first = true;
@@ -616,29 +620,41 @@ std::string encodeValueMapJson(const cocos2d::ValueMap& map) {
         }
         first = false;
         oss << "\"" << escapeJsonString(entry.first) << "\":";
-        const cocos2d::Value& v = entry.second;
-        switch (v.getType()) {
-        case cocos2d::Value::Type::STRING:
-            oss << "\"" << escapeJsonString(v.asString()) << "\"";
-            break;
-        case cocos2d::Value::Type::BOOLEAN:
-            oss << (v.asBool() ? "true" : "false");
-            break;
-        case cocos2d::Value::Type::INTEGER:
-            oss << v.asInt();
-            break;
-        case cocos2d::Value::Type::FLOAT:
-        case cocos2d::Value::Type::DOUBLE:
-            oss << v.asDouble();
-            break;
-        default:
-            oss << "null";
-            break;
-        }
+        oss << encodeValueJson(entry.second);
     }
     oss << "}";
     return oss.str();
-#endif
+}
+
+std::string encodeValueJson(const cocos2d::Value& v) {
+    switch (v.getType()) {
+    case cocos2d::Value::Type::STRING:
+        return std::string("\"") + escapeJsonString(v.asString()) + "\"";
+    case cocos2d::Value::Type::BOOLEAN:
+        return v.asBool() ? "true" : "false";
+    case cocos2d::Value::Type::INTEGER:
+        return std::to_string(v.asInt());
+    case cocos2d::Value::Type::FLOAT:
+    case cocos2d::Value::Type::DOUBLE:
+        return std::to_string(v.asDouble());
+    case cocos2d::Value::Type::MAP:
+        return encodeValueMapJson(v.asValueMap());
+    case cocos2d::Value::Type::VECTOR: {
+        std::ostringstream oss;
+        oss << "[";
+        const auto& vec = v.asValueVector();
+        for (size_t i = 0; i < vec.size(); ++i) {
+            if (i > 0) {
+                oss << ",";
+            }
+            oss << encodeValueJson(vec[i]);
+        }
+        oss << "]";
+        return oss.str();
+    }
+    default:
+        return "null";
+    }
 }
 
 

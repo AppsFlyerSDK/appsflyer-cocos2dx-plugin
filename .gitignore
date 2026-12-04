@@ -143,3 +143,5 @@ schema/gar.local.env
 .env
 Resources/.env
 Resources/af-qa.env
+
+.reviews/
