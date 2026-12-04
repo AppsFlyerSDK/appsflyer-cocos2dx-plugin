@@ -9,6 +9,7 @@ apply_cocos_ci_patches() {
   "${ROOT}/scripts/patch-cocos-android-for-agp8.sh"
   "${ROOT}/scripts/patch-cocos-ios-iconv.sh"
   "${ROOT}/scripts/patch-cocos-ios-audiocache.sh"
+  "${ROOT}/scripts/patch-cocos-ios-system-libs.sh"
 }
 
 if [[ -d "${COCOS_DIR}/cocos" ]]; then

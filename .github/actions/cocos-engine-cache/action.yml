@@ -27,6 +27,6 @@ runs:
       run: |
         set -euo pipefail
         chmod +x scripts/patch-cocos-*.sh 2>/dev/null || true
-        ./scripts/patch-cocos-android-for-agp8.sh
-        ./scripts/patch-cocos-ios-iconv.sh
-        ./scripts/patch-cocos-ios-audiocache.sh
+        for patch in scripts/patch-cocos-*.sh; do
+          "${patch}"
+        done
