@@ -5,5 +5,5 @@
   "iosFrameworkVersion": "7.0.4",
   "androidSdkBomVersion": "7.0.4",
   "androidRpcVersion": "7.0.13",
-  "rpcSchemaVersion": "1.3.0"
+  "rpcSchemaVersion": "1.3.1"
 }

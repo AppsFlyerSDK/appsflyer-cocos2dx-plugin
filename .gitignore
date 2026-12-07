@@ -92,6 +92,7 @@ proj.ios_mac/*.xcodeproj/xcuserdata/
 build/*
 build-sim/
 build-sim-x86/
+build-ci-ios/
 build-device/
 build-device/SourcePackages/
 build-device/DerivedData/
