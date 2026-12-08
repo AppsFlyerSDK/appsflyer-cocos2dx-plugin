@@ -142,6 +142,7 @@ jobs:
             proj.android-studio/app/build.gradle \
             Classes/AppsFlyer/generated/AppsFlyerPluginMetadata.generated.h \
             README.md \
+            docs/Android-README.md \
             CHANGELOG.md
           git diff --cached --quiet || git commit -m "chore: bump to ${{ inputs.plugin_version }} (RC prep, CI)"
           git push origin "$BRANCH"

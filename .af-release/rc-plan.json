@@ -55,6 +55,7 @@
     "proj.android-studio/app/build.gradle",
     "Classes/AppsFlyer/generated/AppsFlyerPluginMetadata.generated.h",
     "README.md",
+    "docs/Android-README.md",
     "CHANGELOG.md"
   ],
   "release_notes_script": "scripts/render-github-release-notes.sh",

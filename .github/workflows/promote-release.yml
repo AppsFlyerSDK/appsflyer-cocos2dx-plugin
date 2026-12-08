@@ -72,6 +72,7 @@ jobs:
             proj.android-studio/app/build.gradle \
             Classes/AppsFlyer/generated/AppsFlyerPluginMetadata.generated.h \
             README.md \
+            docs/Android-README.md \
             CHANGELOG.md
           git diff --cached --quiet || git commit -m "chore: promote ${{ steps.ver.outputs.current }} -> ${{ steps.ver.outputs.promoted }}"
           git push origin "$BRANCH"

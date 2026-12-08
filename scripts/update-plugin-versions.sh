@@ -68,9 +68,17 @@ README="${ROOT}/README.md"
 if [[ -f "$README" ]]; then
   sed -i.bak -E "s/(Android: \*\*af-android-sdk BOM )[0-9.]+/\1${AND_BOM}/" "$README"
   sed -i.bak -E "s/(\*\*af-android-plugin-bridge )[0-9.]+/\1${AND_BRIDGE}/" "$README"
+  sed -i.bak -E "s/(AppsFlyerLib-Static )[0-9.]+/\1${IOS_FW}/" "$README"
   sed -i.bak -E "s/(AppsFlyerFramework )[0-9.]+/\1${IOS_FW}/" "$README"
   sed -i.bak -E "s/(AppsFlyerRPC )[0-9.]+/\1${IOS_RPC}/" "$README"
   rm -f "${README}.bak"
+fi
+
+ANDROID_DOC="${ROOT}/docs/Android-README.md"
+if [[ -f "$ANDROID_DOC" ]]; then
+  sed -i.bak -E "s/(af-android-sdk-bom:)[0-9.]+/\1${AND_BOM}/" "$ANDROID_DOC"
+  sed -i.bak -E "s/(af-android-plugin-bridge:)[0-9.]+/\1${AND_BRIDGE}/" "$ANDROID_DOC"
+  rm -f "${ANDROID_DOC}.bak"
 fi
 
 if [[ "$PLUGIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$ ]]; then

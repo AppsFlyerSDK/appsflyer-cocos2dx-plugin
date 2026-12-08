@@ -39,8 +39,11 @@ Maintained by `scripts/update-plugin-versions.sh` and verified by `scripts/verif
 | `schema/rpc-schema.version` | Maven/schema pin (not bumped by RC; copied from `plugin-version.json`) |
 | `proj.android-studio/app/build.gradle` | `af-android-sdk-bom` + `af-android-plugin-bridge` |
 | `Classes/AppsFlyer/generated/AppsFlyerPluginMetadata.generated.h` | `kAppsFlyerPluginVersion` |
-| `README.md` | “This plugin is built for” SDK lines |
+| `README.md` | “This plugin is built for” SDK lines (auto-sed on RC-PREP) |
+| `docs/Android-README.md` | Gradle example BOM + bridge versions (auto-sed on RC-PREP) |
 | `CHANGELOG.md` | RC heading `## X.Y.Z-rcN` on prep; rename to `## X.Y.Z` on promote |
+
+**Not auto-updated on RC dispatch** (edit manually when behavior or pins change): `docs/iOS-README.md`, `docs/API.md`, `docs/Migration-Guide.md`, `schema/README.md`, `doc/RELEASE_USER_MANUAL.md` — they point at `version/*.json` or stable flows instead of hard-coded SDK literals where possible.
 
 RPC schema JSON/codegen are **not** part of RC dispatch — refresh locally when the contract changes (`schema/README.md`).
 
