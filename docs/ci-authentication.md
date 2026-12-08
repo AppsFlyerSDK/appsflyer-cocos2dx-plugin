@@ -12,6 +12,7 @@ This plugin’s GitHub Actions workflows use the **built-in `GITHUB_TOKEN`** onl
 | Promote strip commit on release branch | `GITHUB_TOKEN` | `promote-release.yml` job permissions |
 | Read RC workflow inputs / releases (smoke) | `GITHUB_TOKEN` | `actions: read` + `contents: read` on `rc-smoke.yml` |
 | Post `rc-smoke/github` check-run | `GITHUB_TOKEN` | `checks: write` |
+| Resolve Android RPC bridge from BOM (RC-PREP) | *(none)* | Public Maven `https://art.af-sdk.io/android/maven/` via [`scripts/resolve-android-rpc-from-bom.sh`](../scripts/resolve-android-rpc-from-bom.sh) |
 
 Repository settings must allow this:
 

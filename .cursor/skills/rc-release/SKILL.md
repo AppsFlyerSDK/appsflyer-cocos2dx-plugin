@@ -12,6 +12,7 @@ Publish path: **GitHub prerelease + source tag** (no npm). Smoke check-run: **`r
 
 - [`../../../appsflyer-mobile-plugin-tooling/contracts/rc-release-contract.md`](../../../appsflyer-mobile-plugin-tooling/contracts/rc-release-contract.md)
 - Operator manual: [`../../doc/RELEASE_USER_MANUAL.md`](../../doc/RELEASE_USER_MANUAL.md)
+- Version surfaces + stage map: [`.af-release/rc-plan.json`](../../.af-release/rc-plan.json); bump script [`scripts/update-plugin-versions.sh`](../../scripts/update-plugin-versions.sh) (optional `android_rpc_version` → BOM POM resolve)
 
 ## Stage → workflow
 

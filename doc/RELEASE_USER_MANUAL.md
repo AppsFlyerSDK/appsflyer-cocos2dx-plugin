@@ -23,9 +23,33 @@ Required inputs:
 - `base_branch` — default `master`
 - `plugin_version` — e.g. `7.0.0-rc1`
 - `ios_rpc_version`, `ios_framework_version`, `android_sdk_bom_version`
-- `android_rpc_version` — optional strict bridge pin
+- `android_rpc_version` — optional strict bridge pin; when empty, RC-PREP resolves `af-android-plugin-bridge` from the BOM POM (`scripts/resolve-android-rpc-from-bom.sh` → `https://art.af-sdk.io/android/maven/`)
 
 Rehearsal: `dry_run=true`, `skip_e2e=false` or `skip_e2e=true` only with `dry_run=true`.
+
+### Version surfaces (RC-PREP + promote)
+
+Maintained by `scripts/update-plugin-versions.sh` and verified by `scripts/verify-version-consistency.sh` (also in **Lint, Test & Build**):
+
+| Surface | Purpose |
+| --- | --- |
+| `version/plugin-version.json` | Canonical semver + native + `rpcSchemaVersion` |
+| `version/ios-spm-versions.json` | SwiftPM pins for `setup-ios-spm.sh` |
+| `version/android-sdk-versions.json` | BOM, bridge, minimum API |
+| `schema/rpc-schema.version` | Maven/schema pin (not bumped by RC; copied from `plugin-version.json`) |
+| `proj.android-studio/app/build.gradle` | `af-android-sdk-bom` + `af-android-plugin-bridge` |
+| `Classes/AppsFlyer/generated/AppsFlyerPluginMetadata.generated.h` | `kAppsFlyerPluginVersion` |
+| `README.md` | “This plugin is built for” SDK lines |
+| `CHANGELOG.md` | RC heading `## X.Y.Z-rcN` on prep; rename to `## X.Y.Z` on promote |
+
+RPC schema JSON/codegen are **not** part of RC dispatch — refresh locally when the contract changes (`schema/README.md`).
+
+### GitHub release notes
+
+`scripts/render-github-release-notes.sh` builds the body for RC prereleases and production releases:
+
+- If `CHANGELOG.md` has a non-empty `## <version>` section, that text is used.
+- Otherwise: generic bullets — Android SDK → `androidSdkBomVersion`, iOS SDK → `iosFrameworkVersion` (and AppsFlyerRPC if it differs), from `version/plugin-version.json`.
 
 ## Secrets and CI auth
 

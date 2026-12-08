@@ -129,10 +129,20 @@ jobs:
             "${{ inputs.ios_framework_version }}" \
             "${{ inputs.android_sdk_bom_version }}" \
             "$ANDROID_RPC_INPUT"
+      - name: Verify version surfaces
+        run: |
+          chmod +x scripts/verify-version-consistency.sh
+          ./scripts/verify-version-consistency.sh
       - name: Commit and push
         run: |
           BRANCH="${{ needs.validate-release.outputs.release_branch }}"
-          git add -A
+          git add \
+            version/ \
+            schema/rpc-schema.version \
+            proj.android-studio/app/build.gradle \
+            Classes/AppsFlyer/generated/AppsFlyerPluginMetadata.generated.h \
+            README.md \
+            CHANGELOG.md
           git diff --cached --quiet || git commit -m "chore: bump to ${{ inputs.plugin_version }} (RC prep, CI)"
           git push origin "$BRANCH"
 
@@ -211,12 +221,28 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.validate-release.outputs.release_branch }}
+      - name: Render release notes
+        run: |
+          set -euo pipefail
+          chmod +x scripts/render-github-release-notes.sh
+          ./scripts/render-github-release-notes.sh "${{ inputs.plugin_version }}" > /tmp/release-body.md
+          {
+            echo ""
+            echo "---"
+            echo ""
+            echo "Cocos2d-x RC \`${{ needs.validate-release.outputs.tag_name }}\`. Wait for \`rc-smoke/github\`, then apply promote label **pass QA ready for deploy**."
+          } >> /tmp/release-body.md
       - uses: actions/github-script@v7
         with:
           github-token: ${{ github.token }}
           script: |
+            const fs = require('fs');
             const tag = '${{ needs.validate-release.outputs.tag_name }}';
             const branch = '${{ needs.validate-release.outputs.release_branch }}';
+            const body = fs.readFileSync('/tmp/release-body.md', 'utf8').trim();
             await github.rest.repos.createRelease({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -225,7 +251,7 @@ jobs:
               name: tag,
               prerelease: true,
               generate_release_notes: false,
-              body: `Cocos2d-x RC \`${tag}\`. Wait for \`rc-smoke/github\`, then apply promote label.`,
+              body,
             });
 
   open-pr:

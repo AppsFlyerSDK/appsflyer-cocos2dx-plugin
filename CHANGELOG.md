@@ -6,7 +6,7 @@
 - **iOS:** Swift Package Manager for **AppsFlyerRPC** + **AppsFlyerLib-Static** (iOS **15.0+**; pins in `version/ios-spm-versions.json`). **Case A (CMake sample):** `./scripts/setup-ios-spm.sh` after every `cmake -B` — injects SPM, clears legacy build locations, and points static-lib link flags at `$(BUILT_PRODUCTS_DIR)` for `-derivedDataPath` builds; simulator on Apple Silicon uses **x86_64** (cocos2d prebuilt limitation). See `docs/iOS-README.md` (Case A) and `docs/Migration-Guide.md`.
 - Drop CI workflow that validated vendored iOS header imports.
 - **BREAKING:** `AppsFlyerX` public API is schema-generated: methods return **`AppsFlyerTask`** with optional **`whenComplete`**. Removed **`initSdk()`** batching, legacy void listener setters, and hand-maintained `AppsFlyerXCore`. Use **`InitParams`**, **`register*Listener`**, and explicit init order (see `docs/Migration-Guide.md`).
-- Schema-driven codegen: `tools/af-schema-compiler`, **79** Cocos RPC methods, pinned `schema/appsflyer-plugins-rpc-schema.json`.
+- Schema-driven codegen: `tools/af-schema-compiler`, **81** Cocos-public RPC methods, pinned `schema/appsflyer-plugins-rpc-schema.json` (schema **1.3.1**).
 - Inbound `rpcEvent` payloads parsed into `ValueMap` / `appsflyer::DeepLinkData` where `data` is present.
 - **BREAKING:** Replace `AppsFlyerXDeepLinkResult` with header-only `appsflyer::DeepLinkData` (js-core / Flutter–aligned status normalization; use `deepLink` map fields such as `deep_link_value`, `media_source`).
 - Refresh `AppsFlyerXMacro.h` against iOS `AppsFlyerLib.h` and Android `AFInAppEventType` / `AFInAppEventParameterName` (7.x); fix duplicate/typo macros; omit ad-revenue param keys (use `logAdRevenue`).

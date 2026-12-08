@@ -24,13 +24,19 @@ IOS_RPC="$(jq -r '.iosRpcVersion' "$PV_JSON")"
 IOS_FW="$(jq -r '.iosFrameworkVersion' "$PV_JSON")"
 AND_BOM="$(jq -r '.androidSdkBomVersion' "$PV_JSON")"
 AND_RPC="$(jq -r '.androidRpcVersion // empty' "$PV_JSON")"
-if [[ "$AND_RPC" == "null" ]]; then AND_RPC="none"; fi
+if [[ -z "$AND_RPC" || "$AND_RPC" == "null" ]]; then AND_RPC="none"; fi
 
 ./scripts/update-plugin-versions.sh "$PROMOTED" "$IOS_RPC" "$IOS_FW" "$AND_BOM" "$AND_RPC"
 
-if grep -q '^## Unreleased (SDK 7)' CHANGELOG.md; then
-  sed -i.bak "s/^## Unreleased (SDK 7)/## ${PROMOTED}/" CHANGELOG.md
-  rm -f CHANGELOG.md.bak
+CHANGELOG="${ROOT}/CHANGELOG.md"
+if [[ -f "$CHANGELOG" ]]; then
+  if grep -qF "## ${CURRENT}" "$CHANGELOG"; then
+    sed -i.bak "s/^## ${CURRENT}$/## ${PROMOTED}/" "$CHANGELOG"
+    rm -f "${CHANGELOG}.bak"
+  elif grep -q '^## Unreleased (SDK 7)' "$CHANGELOG"; then
+    sed -i.bak "s/^## Unreleased (SDK 7)/## ${PROMOTED}/" "$CHANGELOG"
+    rm -f "${CHANGELOG}.bak"
+  fi
 fi
 
 echo "Promoted $CURRENT -> $PROMOTED"

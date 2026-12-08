@@ -51,9 +51,10 @@ check "ios-spm appsflyerAppleRpc" "$IOS_RPC" "$(jq -r '.appsflyerAppleRpc' "$IOS
 check "ios-spm appsflyerFrameworkStatic" "$IOS_FW" "$(jq -r '.appsflyerFrameworkStatic' "$IOS_SPM")"
 
 AND_JSON="${ROOT}/version/android-sdk-versions.json"
+AND_JSON_BRIDGE="$(jq -r '.appsflyerAndroidPluginBridge' "$AND_JSON")"
 check "android-sdk BOM" "$AND_BOM" "$(jq -r '.appsflyerAndroidSdkBom' "$AND_JSON")"
 if [[ "$AND_RPC" != "null" && -n "$AND_RPC" ]]; then
-  check "android-sdk bridge" "$AND_RPC" "$(jq -r '.appsflyerAndroidPluginBridge' "$AND_JSON")"
+  check "android-sdk bridge" "$AND_RPC" "$AND_JSON_BRIDGE"
 fi
 
 SCHEMA_PIN="${ROOT}/schema/rpc-schema.version"
@@ -75,16 +76,22 @@ if [[ -n "$bom_line" ]]; then
   check "Gradle BOM" "$AND_BOM" "$actual"
 fi
 
-if [[ "$AND_RPC" != "null" && -n "$AND_RPC" ]]; then
-  bridge_line=$(grep -E "af-android-plugin-bridge" "$GRADLE" | head -1 || true)
+bridge_line=$(grep -E "af-android-plugin-bridge" "$GRADLE" | head -1 || true)
+if [[ -n "$bridge_line" ]]; then
   actual=$(echo "$bridge_line" | sed -nE "s/.*af-android-plugin-bridge:([^']+)'.*/\1/p")
-  check "Gradle bridge" "$AND_RPC" "$actual"
+  expected_bridge="$AND_RPC"
+  if [[ "$expected_bridge" == "null" || -z "$expected_bridge" ]]; then
+    expected_bridge="$AND_JSON_BRIDGE"
+  fi
+  check "Gradle bridge" "$expected_bridge" "$actual"
 fi
 
 CHANGELOG="${ROOT}/CHANGELOG.md"
 if [[ "$PLUGIN" =~ -rc[0-9]+$ ]]; then
   if ! head -40 "$CHANGELOG" | grep -qE "^##[[:space:]]+${PLUGIN//./\\.}"; then
-    echo "::warning::CHANGELOG.md: no heading for $PLUGIN in first 40 lines (add RC section before publish)"
+    if ! head -40 "$CHANGELOG" | grep -qE '^##[[:space:]]+Unreleased'; then
+      echo "::warning::CHANGELOG.md: no heading for $PLUGIN (or Unreleased) in first 40 lines"
+    fi
   fi
 fi
 

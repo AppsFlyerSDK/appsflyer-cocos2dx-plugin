@@ -19,8 +19,8 @@ To do so, please follow [this article](https://support.appsflyer.com/hc/en-us/ar
 
 ### <a id="plugin-build-for"> This plugin is built for
 
-- Android: **af-android-sdk BOM 7.0.4**, **af-android-plugin-bridge 7.0.13** — **minSdk ≥ API 21** ([`version/android-sdk-versions.json`](version/android-sdk-versions.json))
-- iOS: **AppsFlyerFramework 7.0.4**, **AppsFlyerRPC 7.0.41** (SwiftPM) — **deployment target ≥ `minimumIos`** ([`version/ios-spm-versions.json`](version/ios-spm-versions.json); see [docs/Migration-Guide.md](docs/Migration-Guide.md))
+- Android: **af-android-sdk BOM 7.1.0**, **af-android-plugin-bridge 7.1.0** — **minSdk ≥ API 21** ([`version/android-sdk-versions.json`](version/android-sdk-versions.json); Maven repo: `https://art.af-sdk.io/android/maven/`)
+- iOS: **AppsFlyerLib-Static 7.1.0**, **AppsFlyerRPC 7.1.0** (SwiftPM) — **deployment target ≥ `minimumIos`** ([`version/ios-spm-versions.json`](version/ios-spm-versions.json); see [docs/Migration-Guide.md](docs/Migration-Guide.md))
 
 ## <a id="start-here"> Start here
 

@@ -1,0 +1,63 @@
+{
+  "_meta": {
+    "plugin": "cocos2dx",
+    "version": "1.0.0",
+    "description": "RC release map for AppsFlyer Cocos2d-x (GitHub prerelease; no npm). Version bumps: scripts/update-plugin-versions.sh; promote strip: scripts/rc-promote-strip-rc.sh.",
+    "tooling_contract_ref": "RC-PREP, RC-E2E, RC-PUBLISH, RC-SMOKE, RC-PROMOTE, RC-RELEASE",
+    "schema_version": "1.0.0"
+  },
+  "branch_pattern": "^releases/\\d+\\.x\\.x/\\d+\\.\\d+\\.x/\\d+\\.\\d+\\.\\d+-rc\\d+$",
+  "version_regex": "^\\d+\\.\\d+\\.\\d+-rc\\d+$",
+  "rc_suffix": "-rc",
+  "registry": {
+    "kind": "github",
+    "package_name": "AppsFlyerSDK/appsflyer-cocos2dx-plugin"
+  },
+  "workflows": {
+    "RC-PREP": {
+      "path": ".github/workflows/rc-release.yml",
+      "job": "prepare-branch"
+    },
+    "RC-E2E": {
+      "path": ".github/workflows/rc-release.yml",
+      "job": "run-e2e-ios"
+    },
+    "RC-PUBLISH": {
+      "path": ".github/workflows/rc-release.yml",
+      "job": "publish-rc"
+    },
+    "RC-SMOKE": {
+      "path": ".github/workflows/rc-smoke.yml"
+    },
+    "RC-PROMOTE": {
+      "path": ".github/workflows/promote-release.yml"
+    },
+    "RC-RELEASE": {
+      "path": ".github/workflows/production-release.yml"
+    }
+  },
+  "gates": {
+    "RC-SMOKE": {
+      "check_run_name": "rc-smoke/github",
+      "required_conclusion": "success",
+      "allow_skipped_on_dry_run": true
+    }
+  },
+  "plans": {
+    "e2e_plan": ".af-e2e/test-plan.json",
+    "smoke_plan": ".af-smoke/rc-test-plan.json"
+  },
+  "version_surfaces": [
+    "version/plugin-version.json",
+    "version/ios-spm-versions.json",
+    "version/android-sdk-versions.json",
+    "schema/rpc-schema.version",
+    "proj.android-studio/app/build.gradle",
+    "Classes/AppsFlyer/generated/AppsFlyerPluginMetadata.generated.h",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "release_notes_script": "scripts/render-github-release-notes.sh",
+  "promote_label": "pass QA ready for deploy",
+  "dry_run_default": true
+}

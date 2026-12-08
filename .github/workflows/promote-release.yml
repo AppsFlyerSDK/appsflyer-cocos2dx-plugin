@@ -66,7 +66,13 @@ jobs:
         env:
           BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
-          git add -A
+          git add \
+            version/ \
+            schema/rpc-schema.version \
+            proj.android-studio/app/build.gradle \
+            Classes/AppsFlyer/generated/AppsFlyerPluginMetadata.generated.h \
+            README.md \
+            CHANGELOG.md
           git diff --cached --quiet || git commit -m "chore: promote ${{ steps.ver.outputs.current }} -> ${{ steps.ver.outputs.promoted }}"
           git push origin "$BRANCH"
       - name: PR comment

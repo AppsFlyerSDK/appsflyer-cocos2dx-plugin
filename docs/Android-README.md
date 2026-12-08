@@ -144,13 +144,19 @@ Ensure `LOCAL_C_INCLUDES` / `target_include_directories` exposes `Classes/` so `
 
 ## Gradle dependencies
 
-Set `minSdkVersion` to at least **21** (or higher if your product requires it). In your **app** module `build.gradle` / `build.gradle.kts`, align dependency versions with [`version/android-sdk-versions.json`](../version/android-sdk-versions.json) and the sample [`proj.android-studio/app/build.gradle`](../proj.android-studio/app/build.gradle):
+Set `minSdkVersion` to at least **21** (or higher if your product requires it). **SDK 7.1.0+** artifacts are published on AppsFlyer Maven — add it to your root `build.gradle` (`buildscript.repositories` and `allprojects.repositories`), matching the sample [`proj.android-studio/build.gradle`](../proj.android-studio/build.gradle):
+
+```gradle
+maven { url = uri('https://art.af-sdk.io/android/maven/') }
+```
+
+In your **app** module `build.gradle` / `build.gradle.kts`, align dependency versions with [`version/android-sdk-versions.json`](../version/android-sdk-versions.json) and [`proj.android-studio/app/build.gradle`](../proj.android-studio/app/build.gradle):
 
 ```gradle
 dependencies {
-    implementation platform('com.appsflyer:af-android-sdk-bom:7.0.4')
+    implementation platform('com.appsflyer:af-android-sdk-bom:7.1.0')
     implementation 'com.appsflyer:af-android-sdk'
-    implementation 'com.appsflyer:af-android-plugin-bridge:7.0.13'
+    implementation 'com.appsflyer:af-android-plugin-bridge:7.1.0'
     implementation 'com.android.installreferrer:installreferrer:2.2'
 }
 ```
@@ -159,9 +165,9 @@ Pin **BOM**, **RPC bridge**, and **Install Referrer** to the versions in [`versi
 
 | Dependency | Version in Gradle |
 | --- | --- |
-| `com.appsflyer:af-android-sdk-bom` | Explicit (e.g. `7.0.4`) |
+| `com.appsflyer:af-android-sdk-bom` | Explicit (e.g. `7.1.0`) |
 | `com.appsflyer:af-android-sdk` | **Omitted** — managed by BOM |
-| `com.appsflyer:af-android-plugin-bridge` | Explicit (e.g. `7.0.13`) — `AppsFlyerRpcHandler` for `AppsFlyerCocosRpcBridge.kt` |
+| `com.appsflyer:af-android-plugin-bridge` | Explicit (e.g. `7.1.0`) — `AppsFlyerRpcHandler` for `AppsFlyerCocosRpcBridge.kt` |
 | `com.android.installreferrer:installreferrer` | Explicit (e.g. `2.2`) |
 
 Do not add another `af-android-sdk` line with its own version; that overrides the BOM.
@@ -173,6 +179,7 @@ Top-level [`proj.android-studio/build.gradle`](../proj.android-studio/build.grad
 - Android Gradle Plugin **8.13.1**
 - Kotlin Gradle plugin **2.0.21**
 - `compileOptions` / `kotlinOptions` **Java 17**
+- AppsFlyer Maven: `https://art.af-sdk.io/android/maven/` in `buildscript` + `allprojects`
 
 Your game may use slightly different AGP versions; stay on AGP **8.9+**, Gradle **8.11+**, and JDK **17** if you hit Kotlin or dependency metadata issues.
 
