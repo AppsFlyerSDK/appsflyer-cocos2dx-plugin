@@ -1,6 +1,6 @@
 # Migration guide — AppsFlyer Cocos2d-x 6.x → SDK 7 (RPC)
 
-For games already on the **Cocos2d-x plugin 6.x** line (AppsFlyer native SDK **6.x**), this guide explains what changes when you move to **SDK 7**. New integrations can use the same material as the canonical SDK 7 description.
+For games on the **Cocos2d-x plugin 6.x** line (AppsFlyer native SDK **6.x**), this guide explains what changes when you upgrade to **plugin 7.x / AppsFlyer SDK 7**. New integrations should follow [iOS-README.md](iOS-README.md) and [Android-README.md](Android-README.md) for setup; use this guide only when migrating from 6.x.
 
 This guide covers:
 

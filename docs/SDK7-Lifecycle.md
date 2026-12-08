@@ -1,8 +1,8 @@
 # Cocos2d-x lifecycle and AppsFlyer SDK 7
 
-Integrator flow for **schema-generated** `AppsFlyerX` (`AppsFlyerTask` + `whenComplete`). Upgrading from **plugin 6.x**? See [Migration-Guide.md](Migration-Guide.md) for packaging and API changes.
+Integrator flow for **schema-generated** `AppsFlyerX` (`AppsFlyerTask` + `whenComplete`). Upgrading from **plugin 6.x**? See [Migration-Guide.md](Migration-Guide.md).
 
-**Platforms:** Android and iOS only ([`CHANGELOG.md`](../CHANGELOG.md)).
+**Platforms:** Android and iOS only (macOS desktop is not supported on plugin 7.x).
 
 ---
 

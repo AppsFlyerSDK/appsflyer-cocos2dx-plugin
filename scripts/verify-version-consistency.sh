@@ -89,9 +89,11 @@ fi
 CHANGELOG="${ROOT}/CHANGELOG.md"
 if [[ "$PLUGIN" =~ -rc[0-9]+$ ]]; then
   if ! head -40 "$CHANGELOG" | grep -qE "^##[[:space:]]+${PLUGIN//./\\.}"; then
-    if ! head -40 "$CHANGELOG" | grep -qE '^##[[:space:]]+Unreleased'; then
-      echo "::warning::CHANGELOG.md: no heading for $PLUGIN (or Unreleased) in first 40 lines"
-    fi
+    echo "::warning::CHANGELOG.md: no heading for $PLUGIN in first 40 lines"
+  fi
+elif [[ -f "$CHANGELOG" ]]; then
+  if ! head -40 "$CHANGELOG" | grep -qE "^##[[:space:]]+${PLUGIN//./\\.}"; then
+    echo "::warning::CHANGELOG.md: no ## $PLUGIN section in first 40 lines (add before GA release)"
   fi
 fi
 

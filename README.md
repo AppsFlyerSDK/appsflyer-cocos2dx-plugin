@@ -2,7 +2,7 @@
 
 # Cocos2dX AppsFlyer plugin for Android and iOS.
 
-> **SDK 7 (RPC):** [Start here](#start-here) · **API** [`docs/API.md`](docs/API.md) · **iOS** [`docs/iOS-README.md`](docs/iOS-README.md) · Init order [`docs/SDK7-Lifecycle.md`](docs/SDK7-Lifecycle.md) · Migration [`docs/Migration-Guide.md`](docs/Migration-Guide.md)
+> **AppsFlyer SDK 7 (RPC)** — [Start here](#start-here) · **API** [`docs/API.md`](docs/API.md) · **iOS** [`docs/iOS-README.md`](docs/iOS-README.md) · Init order [`docs/SDK7-Lifecycle.md`](docs/SDK7-Lifecycle.md) · **6.x → 7** [`docs/Migration-Guide.md`](docs/Migration-Guide.md)
 
 ----------
 

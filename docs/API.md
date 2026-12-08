@@ -1,4 +1,4 @@
-# AppsFlyer Cocos2d-x — API reference (SDK 7)
+# AppsFlyer Cocos2d-x — API reference (AppsFlyer SDK 7)
 
 Public surface: **`AppsFlyerX`** in [`Classes/AppsFlyer/AppsFlyerX.h`](../Classes/AppsFlyer/AppsFlyerX.h). Methods and parameter types are **schema-generated** in [`Classes/AppsFlyer/generated/`](../Classes/AppsFlyer/generated/). Native RPC is internal (`AppsFlyerRpc`).
 

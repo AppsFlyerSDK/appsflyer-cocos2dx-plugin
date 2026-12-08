@@ -95,11 +95,11 @@ if heading in text:
     raise SystemExit(0)
 if "# Versions" not in text:
     sys.exit("CHANGELOG.md: missing # Versions heading")
-text = text.replace(
-    "# Versions\n",
-    f"# Versions\n\n{heading}\n",
-    1,
-)
+block = "# Versions\n"
+if not re.search(r"^## Unreleased\s*$", text, re.MULTILINE):
+    block += "\n## Unreleased\n"
+block += f"\n{heading}\n"
+text = text.replace("# Versions\n", block, 1)
 path.write_text(text, encoding="utf-8")
 print(f"CHANGELOG: inserted {heading}")
 PY

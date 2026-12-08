@@ -37,6 +37,21 @@ if [[ -f "$CHANGELOG" ]]; then
     sed -i.bak "s/^## Unreleased (SDK 7)/## ${PROMOTED}/" "$CHANGELOG"
     rm -f "${CHANGELOG}.bak"
   fi
+  if ! grep -qE '^##[[:space:]]+Unreleased[[:space:]]*$' "$CHANGELOG"; then
+    python3 - "$CHANGELOG" <<'PY'
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+if "## Unreleased" in text.splitlines()[1:4]:
+    raise SystemExit(0)
+if "# Versions" not in text:
+    sys.exit("CHANGELOG.md: missing # Versions")
+text = text.replace("# Versions\n", "# Versions\n\n## Unreleased\n\n", 1)
+path.write_text(text, encoding="utf-8")
+PY
+  fi
 fi
 
 echo "Promoted $CURRENT -> $PROMOTED"

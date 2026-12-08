@@ -1,6 +1,6 @@
 <img src="https://www.appsflyer.com/wp-content/uploads/2016/11/logo-1.svg"  width="200">
 
-# Cocos2dX iOS integration (SDK 7)
+# Cocos2dX iOS integration (AppsFlyer SDK 7)
 
 Native AppsFlyer iOS SDKs are **not** in this repo — you add them with **Swift Package Manager** on your Xcode **app** target. Minimum deployment target: **`minimumIos`** in [`version/ios-spm-versions.json`](../version/ios-spm-versions.json) (**15.0** today).
 
