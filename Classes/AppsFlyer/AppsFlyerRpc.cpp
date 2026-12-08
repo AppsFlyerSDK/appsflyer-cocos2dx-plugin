@@ -1,5 +1,6 @@
 #include "AppsFlyerRpc.h"
 
+#include "AppsFlyer/AppsFlyerRpcWorker.h"
 #include "AppsFlyer/AppsFlyerTaskState.h"
 #include "AppsFlyer/generated/AppsFlyerPluginMetadata.generated.h"
 
@@ -19,7 +20,6 @@
 #include <mutex>
 #include <sstream>
 #include <string>
-#include <thread>
 #include <utility>
 
 #if defined(AF_RPC_HEADLESS_TEST)
@@ -33,11 +33,12 @@
 
 namespace appsflyer {
 
-// iOS: detail::flushDeferredGameThreadWork() replays listener events that arrived while Director was invalid.
-#if !defined(AF_RPC_HEADLESS_TEST) && (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+#if !defined(AF_RPC_HEADLESS_TEST) &&                                                         \
+    ((CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS))
 namespace rpc {
 void repostDeferredRpcEvents();
-}
+bool hasBufferedRpcEvents();
+} // namespace rpc
 #endif
 
 namespace detail {
@@ -69,7 +70,7 @@ AppsFlyerTask registerListenerRpc(const std::string& wireMethod, const std::stri
         task.whenComplete(std::move(onComplete));
     }
 
-    std::thread([state, wireMethod, paramsJsonObject, restoreListener]() {
+    const bool queued = detail::postRpcWork([state, wireMethod, paramsJsonObject, restoreListener]() {
         const rpc::RpcResult rpc = detail::runRpc(wireMethod, paramsJsonObject);
         const AppsFlyerResult result = detail::toAppsFlyerResult(rpc);
         detail::postOnGameThread([state, result, restoreListener]() {
@@ -78,7 +79,18 @@ AppsFlyerTask registerListenerRpc(const std::string& wireMethod, const std::stri
             }
             state->finish(result);
         });
-    }).detach();
+    });
+    if (!queued) {
+        AppsFlyerResult failed;
+        failed.success = false;
+        failed.hasError = true;
+        failed.error.code = 503;
+        failed.error.message = "AppsFlyer RPC worker is unavailable";
+        detail::postOnGameThread([state, failed, restoreListener]() {
+            restoreListener();
+            state->finish(failed);
+        });
+    }
 
     return task;
 }
@@ -97,7 +109,7 @@ AppsFlyerTask executeRpc(const std::string& wireMethod, const std::string& param
         task.whenComplete(std::move(onComplete));
     }
 
-    std::thread([state, wireMethod, paramsJsonObject]() {
+    const bool queued = detail::postRpcWork([state, wireMethod, paramsJsonObject]() {
         if (isInitWireMethod(wireMethod)) {
             const rpc::RpcResult pluginInfo =
                 detail::runRpc("setPluginInfo", buildSetPluginInfoParamsJson());
@@ -110,7 +122,15 @@ AppsFlyerTask executeRpc(const std::string& wireMethod, const std::string& param
         const rpc::RpcResult rpc = detail::runRpc(wireMethod, paramsJsonObject);
         const AppsFlyerResult result = detail::toAppsFlyerResult(rpc);
         detail::postOnGameThread([state, result]() { state->finish(result); });
-    }).detach();
+    });
+    if (!queued) {
+        AppsFlyerResult failed;
+        failed.success = false;
+        failed.hasError = true;
+        failed.error.code = 503;
+        failed.error.message = "AppsFlyer RPC worker is unavailable";
+        detail::postOnGameThread([state, failed]() { state->finish(failed); });
+    }
 
     return task;
 }
@@ -151,6 +171,8 @@ std::vector<std::function<void()>> g_deferredGameThreadWork;
 
 } // namespace
 
+void ensureDeferredFlushPump();
+
 void postOnDirectorThread(const std::function<void()>& fn) {
     if (!fn) {
         return;
@@ -159,24 +181,25 @@ void postOnDirectorThread(const std::function<void()>& fn) {
     if (director == nullptr || director->getScheduler() == nullptr) {
         std::lock_guard<std::mutex> lock(g_deferredGameFnsMutex);
         g_deferredGameThreadWork.push_back(fn);
+        ensureDeferredFlushPump();
         return;
     }
     if (!director->isValid()) {
         std::lock_guard<std::mutex> lock(g_deferredGameFnsMutex);
         g_deferredGameThreadWork.push_back(fn);
-        return; // AppDelegate::applicationWillEnterForeground → flushDeferredGameThreadWork (iOS).
+        ensureDeferredFlushPump();
+        return;
     }
     director->getScheduler()->performFunctionInCocosThread([fn]() { fn(); });
 }
 
-// Drain deferred RPC task completions after foreground; iOS also replays buffered rpcEvent payloads.
 void flushDeferredGameThreadWork() {
     std::vector<std::function<void()>> pendingFns;
     {
         std::lock_guard<std::mutex> lock(g_deferredGameFnsMutex);
         pendingFns = std::move(g_deferredGameThreadWork);
     }
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
     rpc::repostDeferredRpcEvents();
 #endif
     auto director = cocos2d::Director::getInstance();
@@ -190,6 +213,61 @@ void flushDeferredGameThreadWork() {
     for (auto& fn : pendingFns) {
         director->getScheduler()->performFunctionInCocosThread(std::move(fn));
     }
+}
+
+namespace {
+
+std::atomic<bool> g_deferredFlushPumpScheduled{false};
+constexpr const char* kDeferredFlushSchedulerKey = "appsflyer_rpc_deferred_flush";
+
+bool hasPendingDeferredWork() {
+    {
+        std::lock_guard<std::mutex> lock(g_deferredGameFnsMutex);
+        if (!g_deferredGameThreadWork.empty()) {
+            return true;
+        }
+    }
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    if (rpc::hasBufferedRpcEvents()) {
+        return true;
+    }
+#endif
+    return false;
+}
+
+void deferredFlushPumpTick(float /*dt*/) {
+    auto* director = cocos2d::Director::getInstance();
+    if (director == nullptr || director->getScheduler() == nullptr) {
+        return;
+    }
+    if (!hasPendingDeferredWork()) {
+        director->getScheduler()->unschedule(kDeferredFlushSchedulerKey, director);
+        g_deferredFlushPumpScheduled.store(false);
+        return;
+    }
+    if (!director->isValid()) {
+        return;
+    }
+    flushDeferredGameThreadWork();
+    if (!hasPendingDeferredWork()) {
+        director->getScheduler()->unschedule(kDeferredFlushSchedulerKey, director);
+        g_deferredFlushPumpScheduled.store(false);
+    }
+}
+
+} // namespace
+
+void ensureDeferredFlushPump() {
+    if (g_deferredFlushPumpScheduled.load()) {
+        return;
+    }
+    auto* director = cocos2d::Director::getInstance();
+    if (director == nullptr || director->getScheduler() == nullptr) {
+        return;
+    }
+    g_deferredFlushPumpScheduled.store(true);
+    director->getScheduler()->schedule(deferredFlushPumpTick, director, 0.f, -1, 0.f, false,
+                                       kDeferredFlushSchedulerKey);
 }
 
 #endif
@@ -714,8 +792,9 @@ void invokeRegisteredRpcEventHandler(const std::string& eventJson) {
 
 #endif
 
-// iOS only: native may emit rpcEvent before Director is valid (cold start / background).
-#if !defined(AF_RPC_HEADLESS_TEST) && (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+// Mobile: native may emit rpcEvent before Director is valid (cold start / background / paused GL).
+#if !defined(AF_RPC_HEADLESS_TEST) &&                                                         \
+    ((CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS))
 std::mutex g_deferredRpcEventsMutex;
 std::vector<std::string> g_deferredRpcEvents;
 constexpr size_t kDeferredRpcEventMax = 64;
@@ -727,6 +806,7 @@ void bufferRpcEvent(const std::string& eventJson) {
         CCLOG("[AppsFlyer] deferred RPC event buffer overflow; dropped oldest");
     }
     g_deferredRpcEvents.push_back(eventJson);
+    detail::ensureDeferredFlushPump();
 }
 #endif
 
@@ -763,15 +843,11 @@ void onNativeRpcEventFromBridge(const std::string& eventJson) {
             return;
         }
     }
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
-    // EventBus already posts to the main looper; do not use the GL scheduler (it stops when
-    // GLSurfaceView is paused even if Director still looks "valid").
-    invokeRegisteredRpcEventHandler(eventJson);
-#elif (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
     auto director = cocos2d::Director::getInstance();
     if (director == nullptr || !director->isValid()) {
         bufferRpcEvent(eventJson);
-        return; // repostDeferredRpcEvents from flushDeferredGameThreadWork on foreground.
+        return;
     }
     detail::postOnGameThread([eventJson]() { invokeRegisteredRpcEventHandler(eventJson); });
 #else
@@ -790,9 +866,14 @@ void onNativeRpcEventFromBridge(const std::string& eventJson) {
 #endif
 }
 
-#if !defined(AF_RPC_HEADLESS_TEST) && (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+#if !defined(AF_RPC_HEADLESS_TEST) &&                                                         \
+    ((CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS))
 
-// Called from flushDeferredGameThreadWork when the game loop is live again.
+bool hasBufferedRpcEvents() {
+    std::lock_guard<std::mutex> lock(g_deferredRpcEventsMutex);
+    return !g_deferredRpcEvents.empty();
+}
+
 void repostDeferredRpcEvents() {
     std::vector<std::string> pending;
     {
@@ -1025,7 +1106,7 @@ void ensureRpcEventHandlerInstalled() {
     rpc::setRpcEventHandler([](const std::string& eventJson) {
         try {
         const std::string eventName = extractJsonStringField(eventJson, "event");
-        CCLOG("[AppsFlyer] event (game thread): %s", eventJson.c_str());
+        CCLOG("[AppsFlyer] event (cocos thread): %s", eventJson.c_str());
 
         if (eventName == kEventSessionReady) {
             void (*onReady)() = nullptr;
@@ -1241,7 +1322,7 @@ std::function<void(DeepLinkData)> deepLinkHandlerSnapshot() {
 
 #if !defined(AF_RPC_HEADLESS_TEST) && (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
 
-// Invoked on Android main thread from AppsFlyerCocosRpcBridge (EventBus → nativeDeliverRpcEvent).
+// JNI entry on Android main thread; listener delivery is posted to the Cocos thread (see onNativeRpcEventFromBridge).
 extern "C" JNIEXPORT void JNICALL
 Java_com_appsflyer_cocos2dx_rpc_AppsFlyerCocosRpcBridge_nativeDeliverRpcEvent(
     JNIEnv* env,

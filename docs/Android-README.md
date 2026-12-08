@@ -72,7 +72,9 @@ C++ API and examples: [API.md](API.md). Init order and threading: [SDK7-Lifecycl
 
 If `onActivityCreated` is missing or runs after `super.onCreate()`, the first RPC calls may fail with **“RPC context not ready”**.
 
-Outbound RPC from C++ uses JNI → `AppsFlyerCocosRpcBridge.executeRpcBlocking`. Inbound listener events use `nativeDeliverRpcEvent` → C++ `AppsFlyerRpc` on the game thread.
+Outbound RPC from C++ uses JNI → `AppsFlyerCocosRpcBridge.executeRpcBlocking` on a worker thread; **`whenComplete`** hops to the Cocos GLFW thread via `performFunctionInCocosThread` when the `Director` is valid.
+
+Inbound listener events: Kotlin **EventBus** may deliver on the **main thread**, but the plugin posts **`register*Listener`** handlers to the **Cocos GLFW thread** (same as `whenComplete`). When the GL surface is paused (`Director` not valid), events are buffered and replayed after resume via the internal scheduler pump — call `startAnimation()` as in the sample.
 
 ---
 
@@ -98,7 +100,7 @@ The Kotlin bridge is **not** published as a separate Maven artifact ([SDK7-Lifec
 
 **Compile** from `Classes/AppsFlyer/`:
 
-- `AppsFlyerRpc.cpp`, `AppsFlyerTask.cpp`
+- `AppsFlyerRpc.cpp`, `AppsFlyerRpcWorker.cpp`, `AppsFlyerTask.cpp`
 - `generated/AppsFlyerRpcSchema.generated.cpp`
 - Headers: `AppsFlyerX.h`, `AppsFlyerRpc.h`, `AppsFlyerTask*.h`, `AppsFlyerResult.h`, `AppsFlyerDeepLinkData.h`, `AppsFlyerXMacro.h`, `generated/*`
 
@@ -115,6 +117,7 @@ Reference: [`proj.android-studio/app/jni/Android.mk`](../proj.android-studio/app
 ```makefile
 LOCAL_SRC_FILES := ... \
     $(LOCAL_PATH)/../../../Classes/AppsFlyer/AppsFlyerRpc.cpp \
+    $(LOCAL_PATH)/../../../Classes/AppsFlyer/AppsFlyerRpcWorker.cpp \
     $(LOCAL_PATH)/../../../Classes/AppsFlyer/AppsFlyerTask.cpp \
     $(LOCAL_PATH)/../../../Classes/AppsFlyer/generated/AppsFlyerRpcSchema.generated.cpp
 
@@ -130,6 +133,7 @@ Reference: root [`CMakeLists.txt`](../CMakeLists.txt) (`GAME_SOURCE` list).
 ```cmake
 list(APPEND GAME_SOURCE
     Classes/AppsFlyer/AppsFlyerRpc.cpp
+    Classes/AppsFlyer/AppsFlyerRpcWorker.cpp
     Classes/AppsFlyer/AppsFlyerTask.cpp
     Classes/AppsFlyer/generated/AppsFlyerRpcSchema.generated.cpp
     # ... your game sources ...
@@ -327,7 +331,7 @@ Native build type is controlled by `PROP_BUILD_TYPE` (`cmake` vs `ndk-build`) in
 | Duplicate / mismatched SDK versions | BOM + unversioned `af-android-sdk` + explicit bridge; remove extra versioned `af-android-sdk` lines |
 | Undefined references to generated symbols | Compile `AppsFlyerRpcSchema.generated.cpp` in your `.so` |
 | No conversion / deep-link callbacks | Confirm listener registration **before** `init`; check logcat for `AppsFlyer_Cocos2dX_RPC` errors |
-| Deep link FOUND in logcat but no `[AF_QA][CALLBACK][onDeepLinking]` | **`singleTask`** + **`onNewIntent`** / **`forwardViewIntentIfPresent`**; on Android, RPC **listener** callbacks run on the **main thread** (not the GLFW thread) — update Cocos UI via `Director::getScheduler()->performFunctionInCocosThread` |
+| Deep link FOUND in logcat but no `[AF_QA][CALLBACK][onDeepLinking]` | **`singleTask`** + **`onNewIntent`** / **`forwardViewIntentIfPresent`**; confirm listeners registered before `init`; ensure the game loop is running (`Director` valid) so buffered events flush |
 | `[AF_QA][CONFIG] DEV_KEY missing` | Run **`cocos-prepare-qa-env.sh`**; confirm **`assets/af-qa.env`** in APK (not dot-prefixed `.env`) |
 
 Platform gaps (bridge not shipped as AAR): [SDK7-Lifecycle.md — Limitations](SDK7-Lifecycle.md#5-limitations).

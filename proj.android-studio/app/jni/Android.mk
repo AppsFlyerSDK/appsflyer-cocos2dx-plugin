@@ -10,6 +10,7 @@ LOCAL_SRC_FILES := $(LOCAL_PATH)/hellocpp/main.cpp \
                    $(LOCAL_PATH)/../../../Classes/AppDelegate.cpp \
                    $(LOCAL_PATH)/../../../Classes/HelloWorldScene.cpp \
                    $(LOCAL_PATH)/../../../Classes/AppsFlyer/AppsFlyerRpc.cpp \
+                   $(LOCAL_PATH)/../../../Classes/AppsFlyer/AppsFlyerRpcWorker.cpp \
                    $(LOCAL_PATH)/../../../Classes/AppsFlyer/AppsFlyerTask.cpp \
                    $(LOCAL_PATH)/../../../Classes/AppsFlyer/generated/AppsFlyerRpcSchema.generated.cpp
 

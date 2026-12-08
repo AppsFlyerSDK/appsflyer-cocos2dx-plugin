@@ -72,8 +72,6 @@ AppsFlyerTask unsupportedPlatformTask(AppsFlyerCompletion onComplete);
 /// Completes successfully on the game thread (used when native RPC is a no-op after local listener cleanup).
 AppsFlyerTask immediateSuccessTask(AppsFlyerCompletion onComplete);
 
-/// Re-post RPC completions and (iOS) events buffered while the director was paused.
-void flushDeferredGameThreadWork();
 void postOnGameThread(const std::function<void()>& fn);
 
 } // namespace detail

@@ -11,6 +11,7 @@ add_executable(appsflyer_task_tests
     AppsFlyerTaskTests.cpp
     ${AF_ROOT}/AppsFlyerTask.cpp
     ${AF_ROOT}/AppsFlyerRpc.cpp
+    ${AF_ROOT}/AppsFlyerRpcWorker.cpp
     ${AF_ROOT}/generated/AppsFlyerRpcSchema.generated.cpp
 )
 

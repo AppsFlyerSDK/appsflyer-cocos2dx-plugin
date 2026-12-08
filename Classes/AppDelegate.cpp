@@ -14,7 +14,6 @@ using namespace cocos2d::experimental;
 using namespace CocosDenshion;
 #endif
 
-#include "AppsFlyer/AppsFlyerRpc.h"
 #include "AppsFlyer/AppsFlyerX.h"
 
 USING_NS_CC;
@@ -92,8 +91,6 @@ void AppDelegate::applicationDidEnterBackground() {
 
 void AppDelegate::applicationWillEnterForeground() {
     Director::getInstance()->startAnimation();
-
-    appsflyer::detail::flushDeferredGameThreadWork();
 
 #if USE_AUDIO_ENGINE
     AudioEngine::resumeAll();

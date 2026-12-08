@@ -38,7 +38,7 @@ Use this order for **manual Xcode** (Case B/C). CMake sample (Case A): run [`./s
 
 - [ ] **1. Copy** [`Classes/AppsFlyer/`](../Classes/AppsFlyer/) → `<game>/Classes/AppsFlyer/` (include `generated/`).
 - [ ] **2. Copy** iOS bridge: `proj.ios_mac/ios/rpc/*` (including `AppsFlyerCocosAttribution.swift`), `SwiftBridge.swift`, bridging header → your iOS tree ([paths](#copy-manifest)).
-- [ ] **3. Xcode — Compile sources** on app target: `AppsFlyerRpc.cpp`, `AppsFlyerTask.cpp`, `generated/AppsFlyerRpcSchema.generated.cpp`, bridge `.mm` + `.swift`.
+- [ ] **3. Xcode — Compile sources** on app target: `AppsFlyerRpc.cpp`, `AppsFlyerRpcWorker.cpp`, `AppsFlyerTask.cpp`, `generated/AppsFlyerRpcSchema.generated.cpp`, bridge `.mm` + `.swift`.
 - [ ] **4. Xcode — Header Search Paths:** your `Classes` folder; folder with `AppsFlyerCocosRpcBridge.h`.
 - [ ] **5. SPM** on app target: **AppsFlyerRPC** + **AppsFlyerLib-Static** at exact versions from `version/ios-spm-versions.json` → **Resolve Package Versions** ([SPM](#swift-package-manager-app-target)).
 - [ ] **6. Link** system frameworks: **AdSupport**, **AdServices**, **StoreKit**.

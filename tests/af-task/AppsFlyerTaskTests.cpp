@@ -3,11 +3,13 @@
 #include "AppsFlyer/AppsFlyerDeepLinkData.h"
 #include "AppsFlyer/AppsFlyerRpc.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <locale>
 #include <sstream>
 #include <string>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -503,6 +505,54 @@ static void test_extract_json_raw_field() {
     EXPECT(raw == R"({"ready":true})");
 }
 
+static void test_serial_worker_no_interleaved_init_wire_calls() {
+    appsflyer::detail::resetTestHooks();
+    g_rpcCallOrder.clear();
+    appsflyer::detail::setGameThreadPosterForTests(syncGameThread);
+    std::mutex orderMutex;
+    appsflyer::detail::setRpcExecutorForTests(
+        [&orderMutex](const std::string& method, const std::string&) -> appsflyer::rpc::RpcResult {
+            std::lock_guard<std::mutex> lock(orderMutex);
+            g_rpcCallOrder.push_back(method);
+            return successEnvelope();
+        });
+
+    std::atomic<int> done{0};
+    auto bump = [&done](const AppsFlyerResult& r) {
+        EXPECT(r.success);
+        done++;
+    };
+
+    std::atomic<bool> release{false};
+    std::thread racer([&] {
+        while (!release.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        appsflyer::isStopped(bump);
+    });
+
+    appsflyer::InitParams params;
+    params.devKey = "key";
+    appsflyer::init(params, bump);
+    release.store(true, std::memory_order_release);
+    racer.join();
+
+    for (int i = 0; i < 800 && done.load() < 2; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT(done.load() == 2);
+    EXPECT(g_rpcCallOrder.size() == 3);
+
+    const auto info = std::find(g_rpcCallOrder.begin(), g_rpcCallOrder.end(), "setPluginInfo");
+    const auto init = std::find(g_rpcCallOrder.begin(), g_rpcCallOrder.end(), "init");
+    EXPECT(info != g_rpcCallOrder.end());
+    EXPECT(init != g_rpcCallOrder.end());
+    EXPECT(init == info + 1);
+    const auto stopped = std::find(g_rpcCallOrder.begin(), g_rpcCallOrder.end(), "isStopped");
+    EXPECT(stopped != g_rpcCallOrder.end());
+    EXPECT(stopped == info || stopped == init + 1);
+}
+
 static void test_set_plugin_info_params_match_metadata() {
     appsflyer::detail::resetTestHooks();
     g_rpcCallOrder.clear();
@@ -540,6 +590,7 @@ int main() {
     test_task_completes_on_game_thread();
     test_deep_link_register_rollback_on_failure();
     test_chain_order_deep_link_before_init();
+    test_serial_worker_no_interleaved_init_wire_calls();
     test_deep_link_status_normalization();
     test_set_plugin_info_params_match_metadata();
     test_decode_conversion_event_payload();

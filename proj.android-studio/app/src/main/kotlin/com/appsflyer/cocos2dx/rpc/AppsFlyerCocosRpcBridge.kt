@@ -29,8 +29,8 @@ private const val RPC_EVENT_BUFFER_MAX = 64
  */
 object AppsFlyerCocosRpcBridge {
 
+    /** Single FIFO queue for all outbound RPC and intent-forwarding work (aligned with C++ serial worker). */
     private val rpcExecutor = Executors.newSingleThreadExecutor()
-    private val blockingRpcExecutor = Executors.newSingleThreadExecutor()
 
     private val handlerLock = Any()
     private var rpcHandler: AppsFlyerRpcHandler? = null
@@ -97,12 +97,11 @@ object AppsFlyerCocosRpcBridge {
         if (Looper.myLooper() == Looper.getMainLooper() && isBlockingRpc(method, params)) {
             return normalizeRpcError(503, "Blocking RPC not allowed on main thread")
         }
-        val executor = if (isBlockingRpc(method, params)) blockingRpcExecutor else rpcExecutor
         val resultRef = AtomicReference<String>()
         val errorRef = AtomicReference<Throwable>()
         val latch = CountDownLatch(1)
         try {
-            executor.execute {
+            rpcExecutor.execute {
                 try {
                     resultRef.set(dispatchRequest(method, params))
                 } catch (t: Throwable) {

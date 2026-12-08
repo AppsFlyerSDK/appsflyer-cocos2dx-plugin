@@ -62,6 +62,7 @@ list(APPEND GAME_SOURCE
      Classes/AfQa/AfQaAutoRun.cpp
      Classes/HelloWorldScene.cpp
      Classes/AppsFlyer/AppsFlyerRpc.cpp
+     Classes/AppsFlyer/AppsFlyerRpcWorker.cpp
      Classes/AppsFlyer/generated/AppsFlyerRpcSchema.generated.cpp
      Classes/AppsFlyer/AppsFlyerTask.cpp
 )
