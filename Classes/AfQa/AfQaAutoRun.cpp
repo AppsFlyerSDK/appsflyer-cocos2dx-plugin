@@ -283,6 +283,7 @@ void startQaSdkFlow() {
     if (!gCreds.loaded) {
         return;
     }
+    resetQaLogFile();
 
     AppsFlyerX::registerDeepLinkListener(onDeepLink).whenComplete([](const AppsFlyerResult& rDl) {
         if (!rDl.success) {

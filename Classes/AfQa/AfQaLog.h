@@ -3,6 +3,7 @@
 
 namespace afqa {
 
+void resetQaLogFile();
 void logLine(const char* tag, const char* message);
 void logf(const char* tag, const char* fmt, ...);
 void logCallback(const char* callbackName, const char* message);

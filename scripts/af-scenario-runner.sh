@@ -304,6 +304,17 @@ ios_uninstall() {
   fi
 }
 
+# Wipe simulator data so AppsFlyer reports is_first_launch=true after reinstall (device id resets).
+ios_erase_simulator() {
+  ios_ensure_udid
+  log_info "Erasing simulator $IOS_UDID before fresh install..."
+  xcrun simctl shutdown "$IOS_UDID" 2>/dev/null || true
+  xcrun simctl erase "$IOS_UDID"
+  xcrun simctl boot "$IOS_UDID"
+  xcrun simctl bootstatus "$IOS_UDID" -b
+  IOS_LAST_PID=""
+}
+
 ios_install() {
   ios_ensure_udid
   log_info "Installing $APP_PATH..."
@@ -336,6 +347,24 @@ ios_get_pid() {
     grep "$PACKAGE_NAME" | awk '{print $1}' | head -1
 }
 
+# Resolve the active app's af_qa_logs.txt (not an orphan container from a prior install).
+ios_qa_log_file_path() {
+  ios_ensure_udid
+  local container qa_log sim_data_dir
+  if container=$(xcrun simctl get_app_container "$IOS_UDID" "$PACKAGE_NAME" data 2>/dev/null); then
+    qa_log="${container}/Documents/af_qa_logs.txt"
+    if [[ -f "$qa_log" ]]; then
+      echo "$qa_log"
+      return 0
+    fi
+  fi
+  sim_data_dir="$HOME/Library/Developer/CoreSimulator/Devices/${IOS_UDID}/data"
+  [[ -d "$sim_data_dir" ]] || return 1
+  # Uninstall can leave orphan Application/*/Documents/af_qa_logs.txt; pick newest mtime.
+  find "$sim_data_dir/Containers/Data/Application" -name "af_qa_logs.txt" -maxdepth 4 -print0 2>/dev/null \
+    | xargs -0 ls -t 2>/dev/null | head -1
+}
+
 ios_collect_logs() {
   local log_file="$1"
 
@@ -351,7 +380,7 @@ ios_collect_logs() {
   sim_data_dir="$HOME/Library/Developer/CoreSimulator/Devices/${IOS_UDID}/data"
   if [[ -d "$sim_data_dir" ]]; then
     local qa_log
-    qa_log=$(find "$sim_data_dir/Containers/Data/Application" -name "af_qa_logs.txt" -maxdepth 4 2>/dev/null | head -1)
+    qa_log=$(ios_qa_log_file_path)
     if [[ -n "$qa_log" && -f "$qa_log" ]]; then
       log_debug "Found iOS QA log file: $qa_log"
       cat "$qa_log" >> "$log_file"
@@ -451,12 +480,8 @@ platform_peek_qa_log() {
     return 0
   fi
   ios_ensure_udid
-  local sim_data_dir
-  sim_data_dir="$HOME/Library/Developer/CoreSimulator/Devices/${IOS_UDID}/data"
-  [[ -d "$sim_data_dir" ]] || return 0
   local qa_log
-  qa_log=$(find "$sim_data_dir/Containers/Data/Application" \
-    -name "af_qa_logs.txt" -maxdepth 4 2>/dev/null | head -1)
+  qa_log=$(ios_qa_log_file_path)
   [[ -n "$qa_log" && -f "$qa_log" ]] || return 0
   cat "$qa_log" 2>/dev/null || true
 }
@@ -706,6 +731,11 @@ run_phase() {
 
   # Fresh install if required
   if [[ "$requires_fresh" == "true" ]]; then
+    local ios_erase_before_fresh
+    ios_erase_before_fresh=$(echo "$phase_json" | jq -r '.ios_erase_before_fresh_install // false')
+    if [[ "$PLATFORM" == "ios" && "$ios_erase_before_fresh" == "true" ]]; then
+      ios_erase_simulator
+    fi
     platform_uninstall
     sleep 1
     if ! platform_install; then

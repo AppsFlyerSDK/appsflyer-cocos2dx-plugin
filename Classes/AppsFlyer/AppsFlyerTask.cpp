@@ -36,10 +36,13 @@ void AppsFlyerTaskState::finish(const AppsFlyerResult& finalResult) {
         result = finalResult;
         callbacks = std::move(pending);
     }
+    // Defer continuations to the next game-thread turn so an in-flight completion
+    // handler can return before the RPC worker blocks on main-queue work (iOS).
     for (auto& cb : callbacks) {
-        if (cb) {
-            cb(finalResult);
+        if (!cb) {
+            continue;
         }
+        appsflyer::detail::postOnGameThread([cb = std::move(cb), finalResult]() { cb(finalResult); });
     }
 }
 

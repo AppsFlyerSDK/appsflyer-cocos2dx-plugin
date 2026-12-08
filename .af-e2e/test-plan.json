@@ -219,14 +219,10 @@
           "fail_action": "abort"
         },
         {
-          "id": "is_first_launch_true",
-          "description": "onInstallConversionData fires with is_first_launch=true before deep link",
+          "id": "install_conversion_received",
+          "description": "onInstallConversionData fires before deep link (reinstall on same simulator may report is_first_launch=false)",
           "type": "log_contains",
           "pattern": "[AF_QA][CALLBACK][onInstallConversionData]",
-          "payload_check": {
-            "field": "is_first_launch",
-            "expected": "true"
-          },
           "fail_action": "abort"
         },
         {
@@ -364,14 +360,10 @@
           "fail_action": "fail"
         },
         {
-          "id": "is_first_launch_true",
-          "description": "Install conversion still fires with is_first_launch=true",
+          "id": "install_conversion_received",
+          "description": "onInstallConversionData fires after reinstall (is_first_launch may be false on same device)",
           "type": "log_contains",
           "pattern": "[AF_QA][CALLBACK][onInstallConversionData]",
-          "payload_check": {
-            "field": "is_first_launch",
-            "expected": "true"
-          },
           "fail_action": "fail"
         },
         {

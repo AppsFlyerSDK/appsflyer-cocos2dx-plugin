@@ -48,6 +48,15 @@ void emitToPlatformConsole(const std::string& line) {
 
 } // namespace
 
+void resetQaLogFile() {
+    const std::string path = cocos2d::FileUtils::getInstance()->getWritablePath() + "af_qa_logs.txt";
+    std::lock_guard<std::mutex> lock(logMutex());
+    FILE* f = fopen(path.c_str(), "w");
+    if (f) {
+        fclose(f);
+    }
+}
+
 void logLine(const char* tag, const char* message) {
     const std::string line = std::string("[AF_QA][") + tag + "] " + message;
     emitToPlatformConsole(line);
