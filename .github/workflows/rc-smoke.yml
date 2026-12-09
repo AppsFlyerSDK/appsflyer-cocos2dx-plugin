@@ -130,7 +130,10 @@ jobs:
           cache: 'gradle'
       - uses: android-actions/setup-android@v4
         with:
-          packages: platforms;android-34,platform-tools,build-tools;34.0.0
+          packages: >-
+            platforms;android-34
+            platform-tools
+            build-tools;34.0.0
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           SMOKE_PLUGIN_VERSION: ${{ needs.decide.outputs.rc_version }}
