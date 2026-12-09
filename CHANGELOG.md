@@ -1,8 +1,5 @@
 # Versions
 
-## Unreleased
-
-
 ## 7.1.0
 - **BREAKING:** Plugin **7.0.0** targets **AppsFlyer SDK 7** (RPC) on **Android** and **iOS**.
 - Update to AppsFlyer native SDK **7.1.0** on Android (**`af-android-sdk` BOM** + **`af-android-plugin-bridge`**) and iOS (**AppsFlyerLib-Static** + **AppsFlyerRPC** via Swift Package Manager). Version pins live in [`version/`](version/).
