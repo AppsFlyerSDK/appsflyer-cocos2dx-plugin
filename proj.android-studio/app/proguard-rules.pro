@@ -16,3 +16,14 @@
 #   public *;
 #}
 -dontwarn com.appsflyer.**
+
+# Cocos JNI RPC bridge (C++ → Kotlin); required when minifyEnabled is true.
+-keep class com.appsflyer.cocos2dx.rpc.AppsFlyerCocosRpcBridge {
+    public static java.lang.String executeRpcBlocking(java.lang.String);
+    public static void onActivityCreated(android.app.Activity);
+    public static void onActivityDestroyed();
+    public static void forwardViewIntentIfPresent(android.content.Intent);
+}
+-keepclasseswithmembers class com.appsflyer.cocos2dx.rpc.AppsFlyerCocosRpcBridge {
+    native <methods>;
+}

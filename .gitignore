@@ -75,6 +75,7 @@ proj.android-studio/app/assets/
 proj.android-studio/app/obj/
 proj.android-studio/app/libs/armeabi/
 #proj.android-studio/app/gradle.properties
+proj.android-studio/local.properties
 proj.android-studio/app/local.properties
 proj.android-studio/*/build/
 cocos2d/cocos/platform/android/libcocos2dx/build/
@@ -89,7 +90,16 @@ proj.ios_mac/*.xcodeproj/xcuserdata/
 
 # Sample Apps folder 
 build/*
+build-sim/
+build-sim-x86/
+build-ci-ios/
+build-device/
+build-device/SourcePackages/
+build-device/DerivedData/
+build-ios-rpc/
+build-mac/
 engine/*
+proj.android-studio/app/.cxx/
 CMakeFiles/*
 
 # proj.linux
@@ -114,6 +124,7 @@ proj.win32/Release.*/
 
 # others
 cocos2d
+examples/qa-smoke-cocos/plugin/
 Build-ios
 
 .vscode/
@@ -122,3 +133,16 @@ Build-ios
 .idea/
 
 proj.android-studio/.idea/
+tests/af-task/build/
+tools/af-schema-compiler/build/
+
+# Local engineering notes (phase tech designs, Notion drafts); not shipped in the plugin repo.
+internal-docs/
+
+# Local GAR / Maven fetch credentials and registry overrides (see schema/gar.env.example).
+schema/gar.local.env
+.env
+Resources/.env
+Resources/af-qa.env
+
+.reviews/

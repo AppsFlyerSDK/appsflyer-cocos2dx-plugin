@@ -1,0 +1,53 @@
+{
+  "_meta": {
+    "plan_id": "cocos2dx-rc-smoke",
+    "plugin": "cocos2dx",
+    "version": "1.0.0",
+    "description": "Post-publish smoke for AppsFlyer Cocos2d-x — git tag vX.Y.Z-rcN pinned into examples/qa-smoke-cocos/plugin.",
+    "platforms": ["android", "ios"],
+    "schema_version": "1.0.0",
+    "tooling_contract_ref": "SMOKE-001, SMOKE-002, SMOKE-003"
+  },
+  "config": {
+    "android": {
+      "package_name": "com.appsflyer.cocos2dX",
+      "activity": "org.cocos2dx.cpp.AppActivity",
+      "apk_path": "examples/qa-smoke-cocos/plugin/proj.android-studio/app/build/outputs/apk/debug/AppsFlyerCocos2dX-debug.apk",
+      "build_cmd": "./scripts/cocos-build-smoke.sh android"
+    },
+    "ios": {
+      "bundle_id": "com.appsflyer.cocos2dX",
+      "app_path": "examples/qa-smoke-cocos/plugin/build-sim/DerivedData/Build/Products/Debug-iphonesimulator/AppsFlyerCocos2dX.app",
+      "build_cmd": "./scripts/cocos-build-smoke.sh ios"
+    }
+  },
+  "phases": [
+    {
+      "id": "phase_1",
+      "name": "Cold launch",
+      "scenario_ref": "SMOKE-001",
+      "requires_fresh_install": true,
+      "wait_after_launch_sec": 240,
+      "checks": [
+        {
+          "id": "sdk_started",
+          "type": "log_contains",
+          "pattern": "[AF_QA][start] result: SUCCESS",
+          "fail_action": "abort"
+        },
+        {
+          "id": "pre_start_apis",
+          "type": "log_contains",
+          "pattern": "[AF_QA][AUTO_APIS] --- Pre-start auto APIs complete ---",
+          "fail_action": "fail"
+        },
+        {
+          "id": "post_start_apis",
+          "type": "log_contains",
+          "pattern": "[AF_QA][AUTO_APIS] --- Post-start auto APIs complete ---",
+          "fail_action": "fail"
+        }
+      ]
+    }
+  ]
+}

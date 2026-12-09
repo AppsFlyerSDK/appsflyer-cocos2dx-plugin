@@ -1,43 +1,95 @@
-# Master stub: manual Production Release until SDK7 RC CI merges to master.
+# =============================================================================
+# Production Release — GitHub release on merge to master (no npm)
+# =============================================================================
+
 name: Production Release
 
 on:
+  pull_request:
+    types: [closed]
+    branches: [master]
   workflow_dispatch:
     inputs:
-      implementation_ref:
-        description: Branch containing the full Production Release workflow
-        type: string
-        default: DELIVERY-135393-sdk7-rpc-phase3
       version:
-        description: Version X.Y.Z (must match plugin-version.json)
+        description: Version X.Y.Z (must match plugin-version.json on master)
         required: true
         type: string
       dry_run:
         type: boolean
         default: false
 
-permissions:
-  actions: write
-  contents: read
-
 concurrency:
-  group: production-release-stub-${{ github.event.inputs.version }}
+  group: production-release
   cancel-in-progress: false
 
 jobs:
-  dispatch:
-    name: Dispatch full Production Release
+  validate-release:
+    name: Validate merge
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true &&
+       startsWith(github.event.pull_request.head.ref, 'releases/'))
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag_name: ${{ steps.ver.outputs.tag_name }}
     steps:
-      - name: Trigger implementation workflow
-        env:
-          GH_TOKEN: ${{ github.token }}
-          IMPL_REF: ${{ inputs.implementation_ref }}
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref || github.event.pull_request.merge_commit_sha }}
+      - id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            V="${{ inputs.version }}"
+          else
+            V=$(jq -r .pluginVersion version/plugin-version.json)
+          fi
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Production version must be X.Y.Z (got $V)"
+            exit 1
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag_name=v$V" >> "$GITHUB_OUTPUT"
+
+  create-release:
+    name: RC-RELEASE
+    needs: validate-release
+    if: ${{ needs.validate-release.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.dry_run != true) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: master
+      - name: Render release notes
+        id: notes
         run: |
           set -euo pipefail
-          gh workflow run production-release.yml \
-            --repo "${GITHUB_REPOSITORY}" \
-            --ref "${IMPL_REF}" \
-            -f "version=${{ inputs.version }}" \
-            -f "dry_run=${{ inputs.dry_run }}"
-          echo "::notice::Dispatched production-release.yml on ref ${IMPL_REF}."
+          chmod +x scripts/render-github-release-notes.sh
+          ./scripts/render-github-release-notes.sh "${{ needs.validate-release.outputs.version }}" > /tmp/release-body.md
+      - uses: actions/github-script@v7
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const fs = require('fs');
+            const tag = '${{ needs.validate-release.outputs.tag_name }}';
+            const body = fs.readFileSync('/tmp/release-body.md', 'utf8').trim();
+            await github.rest.repos.createRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag_name: tag,
+              target_commitish: 'master',
+              name: tag,
+              prerelease: false,
+              generate_release_notes: false,
+              body: body || 'Release notes unavailable.',
+            });
+      - name: Slack (optional)
+        continue-on-error: true
+        uses: slackapi/slack-github-action@v1
+        with:
+          payload: |
+            {"text": "*Cocos production release* `${{ needs.validate-release.outputs.version }}` published on GitHub."}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.CI_SLACK_WEBHOOK_URL }}

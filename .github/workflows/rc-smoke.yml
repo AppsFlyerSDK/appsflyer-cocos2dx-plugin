@@ -1,44 +1,242 @@
-# Master stub: manual RC Smoke until SDK7 RC CI merges to master.
+# =============================================================================
+# RC Smoke — post-publish validation against GitHub prerelease tag (Cocos).
+# Posts check_run **rc-smoke/github** on the release branch HEAD SHA.
+# =============================================================================
+
 name: RC Smoke
 
 on:
+  workflow_run:
+    workflows: ['RC Release']
+    types: [completed]
   workflow_dispatch:
     inputs:
-      implementation_ref:
-        description: Branch containing the full RC Smoke workflow
-        type: string
-        default: DELIVERY-135393-sdk7-rpc-phase3
       rc_version:
-        description: Published RC version (X.Y.Z-rcN)
+        description: 'Published RC version (X.Y.Z-rcN)'
         required: true
         type: string
       release_branch:
-        description: Release branch (releases/...)
+        description: 'Release branch (releases/...)'
         required: true
         type: string
 
-permissions:
-  actions: write
-  contents: read
-
 concurrency:
-  group: rc-smoke-stub-${{ github.event.inputs.rc_version }}
+  group: rc-smoke-${{ github.event.workflow_run.head_sha || github.event.inputs.release_branch }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  checks: write
+  actions: read
+
 jobs:
-  dispatch:
-    name: Dispatch full RC Smoke
+  decide:
+    name: Decide if smoke should run
     runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.gate.outputs.should_run }}
+      rc_version: ${{ steps.gate.outputs.rc_version }}
+      release_branch: ${{ steps.gate.outputs.release_branch }}
+      head_sha: ${{ steps.gate.outputs.head_sha }}
     steps:
-      - name: Trigger implementation workflow
+      - id: gate
         env:
           GH_TOKEN: ${{ github.token }}
-          IMPL_REF: ${{ inputs.implementation_ref }}
         run: |
-          set -euo pipefail
-          gh workflow run rc-smoke.yml \
-            --repo "${GITHUB_REPOSITORY}" \
-            --ref "${IMPL_REF}" \
-            -f "rc_version=${{ inputs.rc_version }}" \
-            -f "release_branch=${{ inputs.release_branch }}"
-          echo "::notice::Dispatched rc-smoke.yml on ref ${IMPL_REF}."
+          set -eo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RC="${{ inputs.rc_version }}"
+            BR="${{ inputs.release_branch }}"
+          else
+            CONCLUSION="${{ github.event.workflow_run.conclusion }}"
+            if [ "$CONCLUSION" != "success" ]; then
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            RUN_ID="${{ github.event.workflow_run.id }}"
+            DRY=$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}" | jq -r '.inputs.dry_run // ""')
+            if [ "$DRY" = "true" ]; then
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            EVENT="${{ github.event.workflow_run.event }}"
+            if [ "$EVENT" != "workflow_dispatch" ]; then
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            RC=$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}" | jq -r '.inputs.plugin_version // empty')
+            BR="${{ github.event.workflow_run.head_branch }}"
+          fi
+          if ! [[ "$RC" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$ ]]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! [[ "$BR" =~ ^releases/ ]]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          HEAD_SHA=$(gh api "repos/${{ github.repository }}/git/ref/heads/${BR}" | jq -r '.object.sha')
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+          echo "rc_version=$RC" >> "$GITHUB_OUTPUT"
+          echo "release_branch=$BR" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+  resolve:
+    name: Wait for GitHub prerelease tag
+    needs: decide
+    if: ${{ needs.decide.outputs.should_run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Wait for v${{ needs.decide.outputs.rc_version }}
+        env:
+          RC: ${{ needs.decide.outputs.rc_version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          TAG="v${RC}"
+          deadline=$(( $(date +%s) + 900 ))
+          while true; do
+            if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+              echo "Found GitHub release $TAG"
+              break
+            fi
+            [ "$(date +%s)" -ge "$deadline" ] && { echo "::error::Timed out waiting for $TAG"; exit 1; }
+            sleep 30
+          done
+
+  smoke-android:
+    name: Android RC smoke
+    needs: [decide, resolve]
+    if: ${{ needs.decide.outputs.should_run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.decide.outputs.release_branch }}
+          fetch-depth: 0
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platforms;android-34,platform-tools,build-tools;34.0.0
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SMOKE_PLUGIN_VERSION: ${{ needs.decide.outputs.rc_version }}
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        with:
+          api-level: 30
+          arch: x86
+          target: google_apis
+          avd-name: cocos-rc-smoke
+          force-avd-creation: true
+          emulator-boot-timeout: 420
+          emulator-options: -dns-server 8.8.8.8,1.1.1.1 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -accel on
+          script: bash "${GITHUB_WORKSPACE}/scripts/ci-android-rc-smoke.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rc-smoke-android-${{ github.run_number }}
+          path: .af-smoke/reports/
+          if-no-files-found: warn
+
+  smoke-ios:
+    name: iOS RC smoke
+    needs: [decide, resolve]
+    if: ${{ needs.decide.outputs.should_run == 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      ENV_FILE: ${{ secrets.ENV_FILE }}
+      SMOKE_PLUGIN_VERSION: ${{ needs.decide.outputs.rc_version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.decide.outputs.release_branch }}
+          fetch-depth: 0
+      - name: Boot simulator
+        id: sim
+        run: |
+          xcrun simctl shutdown all || true
+          UDID=$(xcrun simctl list -j devices available | jq -r '
+            .devices | to_entries | map(select(.key | test("iOS-1[78]"))) | sort_by(.key) | reverse
+            | .[0].value | map(select(.name | test("^iPhone 1[5-7]$"))) | .[0].udid // empty')
+          [[ -z "$UDID" ]] && UDID=$(xcrun simctl list -j devices available | jq -r '.devices[][] | select(.name|test("^iPhone")) | .udid' | head -1)
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          echo "IOS_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+      - run: bash "${GITHUB_WORKSPACE}/scripts/ci-ios-rc-smoke.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rc-smoke-ios-${{ github.run_number }}
+          path: .af-smoke/reports/
+          if-no-files-found: warn
+
+  post-check-run:
+    name: Post rc-smoke/github check
+    needs: [decide, smoke-android, smoke-ios]
+    if: ${{ always() && needs.decide.outputs.should_run == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: outcome
+        run: |
+          if [ "${{ needs.smoke-android.result }}" = "success" ] && [ "${{ needs.smoke-ios.result }}" = "success" ]; then
+            echo "conclusion=success" >> "$GITHUB_OUTPUT"
+          else
+            echo "conclusion=failure" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/github-script@v7
+        env:
+          HEAD_SHA: ${{ needs.decide.outputs.head_sha }}
+          CONCLUSION: ${{ steps.outcome.outputs.conclusion }}
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            await github.rest.checks.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              name: 'rc-smoke/github',
+              head_sha: process.env.HEAD_SHA,
+              status: 'completed',
+              conclusion: process.env.CONCLUSION,
+              output: {
+                title: `rc-smoke/github — ${process.env.CONCLUSION}`,
+                summary: `Cocos RC smoke. Android: ${{ needs.smoke-android.result }} iOS: ${{ needs.smoke-ios.result }}`,
+              },
+            });
+
+  post-skipped-check:
+    name: Post rc-smoke/github (skipped)
+    needs: decide
+    if: ${{ needs.decide.outputs.should_run == 'false' && github.event_name == 'workflow_run' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        if: ${{ github.event.workflow_run.head_sha != '' }}
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            await github.rest.checks.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              name: 'rc-smoke/github',
+              head_sha: '${{ github.event.workflow_run.head_sha }}',
+              status: 'completed',
+              conclusion: 'skipped',
+              output: {
+                title: 'rc-smoke/github — skipped',
+                summary: 'RC Release dry_run or smoke inputs invalid.',
+              },
+            });

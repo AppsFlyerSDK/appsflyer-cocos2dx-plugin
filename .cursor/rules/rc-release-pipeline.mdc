@@ -1,0 +1,23 @@
+---
+description: Cocos2d-x RC release pipeline pointer (align with mobile-plugin-tooling)
+globs: .github/workflows/rc-release.yml,.github/workflows/rc-smoke.yml,.github/workflows/rc-smoke-gate.yml,.github/workflows/promote-release.yml,.github/workflows/production-release.yml,.github/workflows/*e2e*.yml,.af-e2e/**,.af-smoke/**
+---
+
+# RC release pipeline — Cocos2d-x
+
+Sources of truth: `appsflyer-mobile-plugin-tooling/contracts/rc-release-contract.md`.
+
+| Stage | Workflow |
+| --- | --- |
+| RC-PREP / RC-PUBLISH | `rc-release.yml` |
+| RC-CI | `lint-test-build.yml` |
+| RC-E2E | `android-e2e.yml`, `ios-e2e.yml` |
+| RC-SMOKE | `rc-smoke.yml` → check **`rc-smoke/github`** |
+| RC-PROMOTE | `promote-release.yml` (label `pass QA ready for deploy`) |
+| RC-RELEASE | `production-release.yml` |
+
+**Publish:** GitHub prerelease tag only (no npm). **Operator manual:** `doc/RELEASE_USER_MANUAL.md`.
+
+Do not bypass promote by pushing strip commits manually. Do not republish the same RC; bump `rcN+1`.
+
+CI uses **`GITHUB_TOKEN`** only (`docs/ci-authentication.md`). No GAR/`AR_TOKEN` in Actions; schema bumps are local.

@@ -27,7 +27,11 @@
 #import "cocos2d.h"
 #import "AppDelegate.h"
 #import "RootViewController.h"
-#import "AppsFlyer/libAppsFlyer/AppsFlyerLib.h"
+#import <TargetConditionals.h>
+
+#if __has_include("AppsFlyerCocos2dX-Swift.h")
+#import "AppsFlyerCocos2dX-Swift.h"
+#endif
 
 @implementation AppController
 
@@ -39,21 +43,57 @@
 // cocos2d application instance
 static AppDelegate s_sharedApplication;
 
+// Optional CI path: `simctl launch … -deepLinkURL` does not call openURL; replay when the arg is
+// present (never in App Store / normal Xcode Run). Harmless no-op when the arg is absent.
+static NSURL *AppsFlyerSimctlDeepLinkFromLaunchArguments() {
+    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
+    NSUInteger idx = [args indexOfObject:@"-deepLinkURL"];
+    if (idx != NSNotFound && idx + 1 < args.count) {
+        NSMutableString *combined = [NSMutableString stringWithString:args[idx + 1]];
+        for (NSUInteger i = idx + 2; i < args.count; i++) {
+            NSString *part = args[i];
+            if ([part hasPrefix:@"-"]) {
+                break;
+            }
+            [combined appendFormat:@"&%@", part];
+        }
+        return [NSURL URLWithString:combined];
+    }
+    NSString *fromDefaults = [NSUserDefaults.standardUserDefaults stringForKey:@"deepLinkURL"];
+    if (fromDefaults.length > 0) {
+        return [NSURL URLWithString:fromDefaults];
+    }
+    return nil;
+}
+
+static void AppsFlyerScheduleSimctlDeepLinkReplay(AppController *controller, NSURL *url) {
+    if (controller == nil || url == nil) {
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [controller application:UIApplication.sharedApplication openURL:url options:@{}];
+    });
+}
+
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
-    
-    cocos2d::Application *app = cocos2d::Application::getInstance();
-    
-    // The userNotificationTypes below is just an example and may be changed depending on the app
-    UIUserNotificationType userNotificationTypes = (UIUserNotificationTypeAlert |
-                                                    UIUserNotificationTypeBadge |
+
+#if __has_include("AppsFlyerCocos2dX-Swift.h")
+    [AppsFlyerCocosRpcBridge installEventPipeline];
+    [[AppsFlyerCocosAttribution shared] handleLaunchOptions:launchOptions];
+#endif
+
+    // Sample legacy push registration — skip on Simulator so unattended E2E is not blocked on the alert.
+    // Production device builds (and integrators who copy this block) still register as usual.
+#if !TARGET_OS_SIMULATOR
+    UIUserNotificationType userNotificationTypes = (UIUserNotificationTypeAlert | UIUserNotificationTypeBadge |
                                                     UIUserNotificationTypeSound);
-    UIUserNotificationSettings *settings = [UIUserNotificationSettings settingsForTypes:userNotificationTypes
-                                                                             categories:nil];
+    UIUserNotificationSettings *settings =
+        [UIUserNotificationSettings settingsForTypes:userNotificationTypes categories:nil];
     [application registerUserNotificationSettings:settings];
     [application registerForRemoteNotifications];
-    
-    // if you do not use push notificaiton in your app, uncomment the following line
-    //application.applicationIconBadgeNumber = 0;
+#endif
+
+    cocos2d::Application *app = cocos2d::Application::getInstance();
     
     // Initialize the GLView attributes
     app->initGLContextAttrs();
@@ -88,7 +128,12 @@ static AppDelegate s_sharedApplication;
     // IMPORTANT: Setting the GLView should be done after creating the RootViewController
     cocos2d::GLView *glview = cocos2d::GLViewImpl::createWithEAGLView((__bridge void *)_viewController.view);
     cocos2d::Director::getInstance()->setOpenGLView(glview);
-    
+
+    NSURL *simctlDeepLink = AppsFlyerSimctlDeepLinkFromLaunchArguments();
+    if (simctlDeepLink != nil) {
+        AppsFlyerScheduleSimctlDeepLinkReplay(self, simctlDeepLink);
+    }
+
     //run the cocos2d-x game scene
     app->run();
 
@@ -103,14 +148,6 @@ static AppDelegate s_sharedApplication;
      */
     // We don't need to call this method any more. It will interrupt user defined game pause&resume logic
     /* cocos2d::Director::getInstance()->pause(); */
-}
-
-- (void)applicationDidBecomeActive:(UIApplication *)application {
-    /*
-     Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
-     */
-    // We don't need to call this method any more. It will interrupt user defined game pause&resume logic
-    /* cocos2d::Director::getInstance()->resume(); */
 }
 
 - (void)applicationDidEnterBackground:(UIApplication *)application {
@@ -134,12 +171,23 @@ static AppDelegate s_sharedApplication;
      See also applicationDidEnterBackground:.
      */
 }
-/*
-- (BOOL)application:(UIApplication *)application continueUserActivity:(NSUserActivity *)userActivity restorationHandler:(void (^)(NSArray * _Nullable))restorationHandler {
-    NSLog(@"*** *** *** *** ***");
+
+#if __has_include("AppsFlyerCocos2dX-Swift.h")
+- (BOOL)application:(UIApplication *)app
+            openURL:(NSURL *)url
+            options:(NSDictionary<UIApplicationOpenURLOptionsKey, id> *)options {
+    [[AppsFlyerCocosAttribution shared] handleOpen:url options:options];
     return YES;
 }
-*/
+
+- (BOOL)application:(UIApplication *)application
+continueUserActivity:(NSUserActivity *)userActivity
+  restorationHandler:(void (^)(NSArray<id<UIUserActivityRestoring>> *_Nullable))restorationHandler {
+    [[AppsFlyerCocosAttribution shared] continueUserActivity:userActivity
+                                      restorationHandler:restorationHandler];
+    return YES;
+}
+#endif
 #pragma mark -
 #pragma mark Memory management
 
@@ -150,7 +198,8 @@ static AppDelegate s_sharedApplication;
 }
 
 - (void) application:(UIApplication *)application didRegisterForRemoteNotificationsWithDeviceToken:(NSData *)deviceToken {
-//    [[AppsFlyerLib shared] registerUninstall:deviceToken];
+    // TODO: forward deviceToken to AppsFlyer via RPC when registerUninstall is wired.
+    (void)deviceToken;
 }
 
 

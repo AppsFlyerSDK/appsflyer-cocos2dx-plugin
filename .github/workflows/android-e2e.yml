@@ -1,15 +1,14 @@
-# Master stub: manual Android E2E until SDK7 RC CI merges to master.
+# =============================================================================
+# Android E2E — RC-E2E (.af-e2e/test-plan.json via af-scenario-runner.sh)
+# Secrets: ENV_FILE (multiline .env — docs/github-actions-ENV_FILE.md)
+# =============================================================================
+
 name: Android E2E
 
 on:
   workflow_dispatch:
     inputs:
-      implementation_ref:
-        description: Branch containing the full Android E2E workflow
-        type: string
-        default: DELIVERY-135393-sdk7-rpc-phase3
       ref:
-        description: Checkout ref for the E2E run (empty = workflow ref)
         type: string
         default: ''
       run_scenarios:
@@ -18,39 +17,87 @@ on:
       scenario_phase:
         type: string
         default: ''
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        default: ''
+      run_scenarios:
+        type: boolean
+        default: true
+      scenario_phase:
+        type: string
+        default: ''
+    secrets:
+      ENV_FILE:
+        required: false
 
 permissions:
-  actions: write
   contents: read
 
 concurrency:
-  group: e2e-android-stub-${{ github.run_id }}
-  cancel-in-progress: false
+  group: e2e-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  dispatch:
-    name: Dispatch full Android E2E
+  e2e-android:
+    name: E2E Tests (Android)
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ENV_FILE: ${{ secrets.ENV_FILE }}
     steps:
-      - name: Trigger implementation workflow
-        env:
-          GH_TOKEN: ${{ github.token }}
-          IMPL_REF: ${{ inputs.implementation_ref }}
-          CHECKOUT_REF: ${{ inputs.ref }}
-          SCENARIO_PHASE: ${{ inputs.scenario_phase }}
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.ref }}
+      - name: Enable KVM group perms
+        if: ${{ inputs.run_scenarios != false }}
         run: |
-          set -euo pipefail
-          args=(
-            workflow run android-e2e.yml
-            --repo "${GITHUB_REPOSITORY}"
-            --ref "${IMPL_REF}"
-            -f "run_scenarios=${{ inputs.run_scenarios }}"
-          )
-          if [[ -n "${CHECKOUT_REF}" ]]; then
-            args+=(-f "ref=${CHECKOUT_REF}")
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: >-
+            platforms;android-34
+            platform-tools
+            build-tools;34.0.0
+      - uses: ./.github/actions/cocos-engine-cache
+      - name: Build Cocos sample (Android)
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: |
+          cd "${GITHUB_WORKSPACE}"
+          chmod +x scripts/*.sh
+          if [[ -z "${ENV_FILE:-}" ]]; then
+            echo "::notice::ENV_FILE secret is unset; SDK phases need DEV_KEY/APP_ID."
           fi
-          if [[ -n "${SCENARIO_PHASE}" ]]; then
-            args+=(-f "scenario_phase=${SCENARIO_PHASE}")
-          fi
-          gh "${args[@]}"
-          echo "::notice::Dispatched android-e2e.yml on ref ${IMPL_REF}."
+          ./scripts/cocos-build-e2e.sh android
+      - name: Run Android E2E
+        if: ${{ inputs.run_scenarios != false }}
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SCENARIO_PHASE: ${{ inputs.scenario_phase }}
+        with:
+          # google_apis;x86 images are not published for API 34+; Cocos prebuilts are x86 (not x86_64).
+          api-level: 30
+          arch: x86
+          target: google_apis
+          avd-name: cocos-e2e
+          force-avd-creation: true
+          emulator-boot-timeout: 420
+          emulator-options: -dns-server 8.8.8.8,1.1.1.1 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -accel on
+          script: bash "${GITHUB_WORKSPACE}/scripts/ci-android-e2e-scenario.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-report-${{ github.run_number }}-android
+          path: .af-e2e/reports/
+          if-no-files-found: warn
