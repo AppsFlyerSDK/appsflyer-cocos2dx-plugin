@@ -1,10 +1,6 @@
 # Versions
 
 ## 7.1.0-rc1
-
-## Unreleased
-
-## 7.0.0
 - **BREAKING:** Plugin **7.0.0** targets **AppsFlyer SDK 7** (RPC) on **Android** and **iOS**.
 - Update to AppsFlyer native SDK **7.1.0** on Android (**`af-android-sdk` BOM** + **`af-android-plugin-bridge`**) and iOS (**AppsFlyerLib-Static** + **AppsFlyerRPC** via Swift Package Manager). Version pins live in [`version/`](version/).
 - **BREAKING:** AppsFlyer native SDKs are **not** vendored in the plugin repo. Integrate via **Gradle/Maven** on Android and **SwiftPM** on iOS; copy the plugin **C++** tree into your game and wire platform bridges per [`docs/Migration-Guide.md`](docs/Migration-Guide.md), [`docs/Android-README.md`](docs/Android-README.md), and [`docs/iOS-README.md`](docs/iOS-README.md). **minSdk ≥ API 21** (Android); **iOS deployment target ≥ 15.0** (see `version/*.json`).
