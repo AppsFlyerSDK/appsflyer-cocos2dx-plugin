@@ -1,6 +1,6 @@
 {
   "plugin": "cocos2dx",
-  "pluginVersion": "7.0.0",
+  "pluginVersion": "7.1.0-rc1",
   "iosRpcVersion": "7.1.0",
   "iosFrameworkVersion": "7.1.0",
   "androidSdkBomVersion": "7.1.0",
