@@ -57,8 +57,12 @@ endif()
 # add cross-platforms source files and header files
 list(APPEND GAME_SOURCE
      Classes/AppDelegate.cpp
+     Classes/AfQa/AfQaLog.cpp
+     Classes/AfQa/AfQaConfig.cpp
+     Classes/AfQa/AfQaAutoRun.cpp
      Classes/HelloWorldScene.cpp
      Classes/AppsFlyer/AppsFlyerRpc.cpp
+     Classes/AppsFlyer/AppsFlyerRpcWorker.cpp
      Classes/AppsFlyer/generated/AppsFlyerRpcSchema.generated.cpp
      Classes/AppsFlyer/AppsFlyerTask.cpp
 )
@@ -193,7 +197,7 @@ if(APPLE)
         set_xcode_property(${APP_NAME} DEVELOPMENT_TEAM "")
         set_xcode_property(${APP_NAME} CODE_SIGN_IDENTITY "Apple Development")
         set_xcode_property(${APP_NAME} CODE_SIGN_ENTITLEMENTS "${CMAKE_CURRENT_SOURCE_DIR}/proj.ios_mac/AppsFlyerCocos2dX-mobile.entitlements")
-        set_xcode_property(${APP_NAME} PRODUCT_BUNDLE_IDENTIFIER "com.appsflyer.AppsFlyerCocos2dX")
+        set_xcode_property(${APP_NAME} PRODUCT_BUNDLE_IDENTIFIER "com.appsflyer.cocos2dX")
         set_xcode_property(${APP_NAME} INFOPLIST_FILE "${CMAKE_CURRENT_SOURCE_DIR}/proj.ios_mac/ios/Info.plist")
 
         # Info.plist fields

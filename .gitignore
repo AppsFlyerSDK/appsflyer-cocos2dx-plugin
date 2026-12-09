@@ -90,6 +90,9 @@ proj.ios_mac/*.xcodeproj/xcuserdata/
 
 # Sample Apps folder 
 build/*
+build-sim/
+build-sim-x86/
+build-ci-ios/
 build-device/
 build-device/SourcePackages/
 build-device/DerivedData/
@@ -121,6 +124,7 @@ proj.win32/Release.*/
 
 # others
 cocos2d
+examples/qa-smoke-cocos/plugin/
 Build-ios
 
 .vscode/
@@ -137,3 +141,8 @@ internal-docs/
 
 # Local GAR / Maven fetch credentials and registry overrides (see schema/gar.env.example).
 schema/gar.local.env
+.env
+Resources/.env
+Resources/af-qa.env
+
+.reviews/

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Add AppsFlyer RPC + Framework SwiftPM refs to a CMake-generated iOS app xcodeproj."""
+"""Add AppsFlyer RPC + Framework SwiftPM refs to a CMake-generated iOS app xcodeproj.
+
+Also clears CMake legacy build dirs and rewrites libcocos2d/libext_* OTHER_LDFLAGS to
+$(BUILT_PRODUCTS_DIR) (required with -derivedDataPath). Documented for integrators in
+docs/iOS-README.md (Case A).
+"""
 from __future__ import annotations
 
 import json
@@ -55,6 +60,15 @@ def strip_legacy_build_locations(text: str) -> str:
     text = re.sub(r"\n\t\t\t\tCONFIGURATION_BUILD_DIR = [^;]+;", "", text)
     text = re.sub(r"\n\t\t\t\tTARGET_TEMP_DIR = [^;]+;", "", text)
     return text
+
+
+def patch_cmake_archive_link_paths(text: str) -> str:
+    """CMake encodes static libs under <build>/lib/Debug; with SPM we build into BUILT_PRODUCTS_DIR."""
+    return re.sub(
+        r"/[^\"\s]+/lib/Debug/(lib(?:cocos2d|external|ext_[A-Za-z0-9_]+)\.a)",
+        r"$(BUILT_PRODUCTS_DIR)/\1",
+        text,
+    )
 
 
 WORKSPACE_SETTINGS = """<?xml version="1.0" encoding="UTF-8"?>
@@ -184,7 +198,8 @@ def inject(text: str, versions: dict) -> str:
         rf"\g<1>{min_ios};",
         text,
     )
-    return strip_legacy_build_locations(text)
+    text = strip_legacy_build_locations(text)
+    return patch_cmake_archive_link_paths(text)
 
 
 def main() -> int:
@@ -202,7 +217,7 @@ def main() -> int:
     changed = False
     if already_has_spm(text):
         print("SwiftPM packages already present — applying SPM-compatible build locations only")
-        patched = strip_legacy_build_locations(text)
+        patched = patch_cmake_archive_link_paths(strip_legacy_build_locations(text))
         if patched != text:
             text = patched
             changed = True

@@ -1,7 +1,9 @@
 # RPC schema
 
+**CI (public repo):** GitHub Actions never downloads from GAR. PR/RC builds only verify that committed `schema/appsflyer-plugins-rpc-schema.json` matches generated C++ (`./scripts/verify-schema-codegen.sh`). Refresh schema and run codegen **locally**, then commit.
+
 - **Committed contract:** `appsflyer-plugins-rpc-schema.json` (`schemaVersion` must match `rpc-schema.version`).
-- **Pin:** `rpc-schema.version` — Maven artifact version for `com.appsflyer.plugins:appsflyer-plugins-rpc-schema` (currently **1.2.0**).
+- **Pin:** `rpc-schema.version` — Maven artifact version for `com.appsflyer.plugins:appsflyer-plugins-rpc-schema` (currently **1.3.1**; must match `schemaVersion` in the JSON).
 
 ## Refresh from Maven (maintainers)
 
@@ -14,7 +16,7 @@ Maintainers with Google Artifact Registry read access can refresh the contract w
 ./scripts/download_rpc_schema_from_gar.sh
 ```
 
-By default this resolves **Maven latest** for `com.appsflyer.plugins:appsflyer-plugins-rpc-schema` from `europe-west1-maven.pkg.dev/af-artifacts-prd/maven-internal`. Pin a specific release with `RPC_SCHEMA_VERSION=1.2.0`.
+By default this resolves **Maven latest** for `com.appsflyer.plugins:appsflyer-plugins-rpc-schema` from `europe-west1-maven.pkg.dev/af-artifacts-prd/maven-internal`. Pin a specific release with `RPC_SCHEMA_VERSION=1.3.1` (or the desired semver).
 
 3. Update `rpc-schema.version` to match the JSON `schemaVersion`, then:
 

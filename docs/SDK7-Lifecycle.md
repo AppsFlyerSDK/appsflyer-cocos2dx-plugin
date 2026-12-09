@@ -1,8 +1,8 @@
 # Cocos2d-x lifecycle and AppsFlyer SDK 7
 
-Integrator flow for **schema-generated** `AppsFlyerX` (`AppsFlyerTask` + `whenComplete`). Upgrading from **plugin 6.x**? See [Migration-Guide.md](Migration-Guide.md) for packaging and API changes.
+Integrator flow for **schema-generated** `AppsFlyerX` (`AppsFlyerTask` + `whenComplete`). Upgrading from **plugin 6.x**? See [Migration-Guide.md](Migration-Guide.md).
 
-**Platforms:** Android and iOS only ([`CHANGELOG.md`](../CHANGELOG.md)).
+**Platforms:** Android and iOS only (macOS desktop is not supported on plugin 7.x).
 
 ---
 
@@ -64,11 +64,15 @@ Use **`registerDeepLinkListener`**, **`registerConversionListener`**, and **`reg
 
 ## 3. Threading
 
-| Path | Rule |
-|------|------|
-| Outbound RPC | Worker `std::thread` → blocking native bridge |
-| `AppsFlyerTask.whenComplete` | Always on **game thread** |
-| Inbound `rpcEvent` | Native → bridge → `AppsFlyerRpc` → game thread → app callbacks |
+| Path | Android | iOS |
+|------|---------|-----|
+| Outbound RPC | Single **serial RPC worker** (`AppsFlyerRpcWorker`) → JNI `executeRpcBlocking` on one JVM thread (Android) | Same worker → Obj‑C++/Swift bridge |
+| `AppsFlyerTask.whenComplete` | Cocos GLFW thread when `Director::isValid()`; otherwise queued and flushed automatically when the director is valid again | Same |
+| Inbound `rpcEvent` (listeners) | Native bridge may run on the UI thread (Android `EventBus` / iOS UIKit); **app callbacks** run on the **Cocos GLFW thread** when `Director` is valid; otherwise buffered and replayed via the scheduler pump | Same |
+
+**Foreground / background:** While the engine is paused (`Director` not valid), RPC completions and listener events are queued. The plugin schedules a lightweight **Director scheduler pump** to drain that work on the first frame where `Director::isValid()` is true — **no `AppDelegate` hook required**; resume the engine as usual (`startAnimation()` in the sample).
+
+**Concurrency:** Outbound API calls (`executeRpc`, listener register/unregister) are **FIFO-serialized** on one C++ RPC worker (and one Android executor queue). Completions may still interleave on the game thread in wall-clock order, but native wire order matches enqueue order. Slow blocking RPCs (e.g. `init`, awaited `start`) block later calls in that queue — same as a single-lane bridge.
 
 ---
 
@@ -84,7 +88,7 @@ Native emits JSON on `rpcEvent`. C++ demuxes by top-level `"event"` and parses `
 ## 5. Limitations
 
 - **GAP-007:** Android RPC Kotlin remains in the sample app module (not a published AAR).
-- **Android warm-start deep links:** sample `AppActivity` uses `onNewIntent` + `setIntent` only.
+- **Android warm-start deep links:** sample `AppActivity` uses **`singleTask`**, `onNewIntent` + `setIntent`, and **`AppsFlyerCocosRpcBridge.forwardViewIntentIfPresent`** (`performDeepLinking` for VIEW intents). See [`QA-E2E.md`](QA-E2E.md).
 - **iOS deep links:** sample `AppController` forwards `handleLaunchOptions` / `openURL` / `continueUserActivity` into `AppsFlyerCocosAttribution` (buffer until successful `initialize` RPC). UIScene-only hosts may need extra scene delegates (not in sample).
 - Nested JSON in event payloads may require future parser hardening.
 
@@ -96,7 +100,7 @@ Native emits JSON on `rpcEvent`. C++ demuxes by top-level `"event"` and parses `
 |---------|----------|
 | Sample chain | `Classes/AppDelegate.cpp` |
 | Public API | `Classes/AppsFlyer/AppsFlyerX.h` + `generated/*` |
-| Transport | `Classes/AppsFlyer/AppsFlyerRpc.{h,cpp}` |
+| Transport | `Classes/AppsFlyer/AppsFlyerRpc.{h,cpp}`, `AppsFlyerRpcWorker.{h,cpp}` |
 | Codegen | `schema/`, `scripts/codegen/run.sh`, `tools/af-schema-compiler/` |
 | Android bridge | `proj.android-studio/.../AppsFlyerCocosRpcBridge.kt` |
 | iOS bridge | `proj.ios_mac/ios/rpc/AppsFlyerCocosRpcBridge.*`, `AppsFlyerCocosAttribution.swift` |

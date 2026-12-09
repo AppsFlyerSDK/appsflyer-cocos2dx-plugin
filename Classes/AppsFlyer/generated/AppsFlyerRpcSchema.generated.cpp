@@ -197,7 +197,7 @@ AppsFlyerTask logAdRevenue(const LogAdRevenueParams& params, AppsFlyerCompletion
     oss << ",";
     oss << "\"monetizationNetwork\":\"" << appsflyer::detail::escapeJsonString(params.monetizationNetwork) << "\"";
     oss << ",";
-    oss << "\"revenue\":" << params.revenue;
+    oss << "\"revenue\":" << appsflyer::detail::encodeJsonNumber(params.revenue);
     oss << "}";
     const std::string paramsJson = oss.str();
     return executeRpc("logAdRevenue", paramsJson, std::move(onComplete));
@@ -256,9 +256,9 @@ AppsFlyerTask logInvite(const LogInviteParams& params, AppsFlyerCompletion onCom
 AppsFlyerTask logLocation(const LogLocationParams& params, AppsFlyerCompletion onComplete) {
     std::ostringstream oss;
     oss << "{";
-    oss << "\"latitude\":" << params.latitude;
+    oss << "\"latitude\":" << appsflyer::detail::encodeJsonNumber(params.latitude);
     oss << ",";
-    oss << "\"longitude\":" << params.longitude;
+    oss << "\"longitude\":" << appsflyer::detail::encodeJsonNumber(params.longitude);
     oss << "}";
     const std::string paramsJson = oss.str();
     return executeRpc("logLocation", paramsJson, std::move(onComplete));
@@ -419,18 +419,26 @@ AppsFlyerTask enableDebug(bool enabled, AppsFlyerCompletion onComplete) {
 AppsFlyerTask setDeepLinkTimeout(int64_t timeout, AppsFlyerCompletion onComplete) {
     std::ostringstream oss;
     oss << "{";
-    oss << "\"timeout\":" << timeout;
+    oss << "\"timeout\":" << appsflyer::detail::encodeJsonInt64(timeout);
     oss << "}";
     const std::string paramsJson = oss.str();
     return executeRpc("setDeepLinkTimeout", paramsJson, std::move(onComplete));
 }
 
 AppsFlyerTask setDisableAdvertisingIdentifiers(bool disable, AppsFlyerCompletion onComplete) {
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
     std::ostringstream oss;
     oss << "{";
     oss << "\"isDisable\":" << (disable ? "true" : "false");
     oss << "}";
     const std::string paramsJson = oss.str();
+#elif (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    std::ostringstream oss;
+    oss << "{";
+    oss << "\"disable\":" << (disable ? "true" : "false");
+    oss << "}";
+    const std::string paramsJson = oss.str();
+#endif
     return executeRpc("setDisableAdvertisingIdentifiers", paramsJson, std::move(onComplete));
 }
 
@@ -561,7 +569,7 @@ AppsFlyerTask setLogLevel(LogLevel logLevel, AppsFlyerCompletion onComplete) {
 AppsFlyerTask setMinTimeBetweenSessions(int64_t seconds, AppsFlyerCompletion onComplete) {
     std::ostringstream oss;
     oss << "{";
-    oss << "\"seconds\":" << seconds;
+    oss << "\"seconds\":" << appsflyer::detail::encodeJsonInt64(seconds);
     oss << "}";
     const std::string paramsJson = oss.str();
     return executeRpc("setMinTimeBetweenSessions", paramsJson, std::move(onComplete));
@@ -779,11 +787,19 @@ AppsFlyerTask stop(bool shouldStop, AppsFlyerCompletion onComplete) {
 }
 
 AppsFlyerTask updateServerUninstallToken(const std::string& token, AppsFlyerCompletion onComplete) {
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
     std::ostringstream oss;
     oss << "{";
     oss << "\"token\":\"" << appsflyer::detail::escapeJsonString(token) << "\"";
     oss << "}";
     const std::string paramsJson = oss.str();
+#elif (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    std::ostringstream oss;
+    oss << "{";
+    oss << "\"deviceToken\":\"" << appsflyer::detail::escapeJsonString(token) << "\"";
+    oss << "}";
+    const std::string paramsJson = oss.str();
+#endif
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
     return executeRpc("updateServerUninstallToken", paramsJson, std::move(onComplete));
 #elif (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
@@ -814,11 +830,7 @@ AppsFlyerTask validateAndLogInAppPurchase(const ValidateAndLogInAppPurchaseParam
     return detail::unsupportedPlatformTask(std::move(onComplete));
 #endif
     const std::string paramsJson = oss.str();
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
     return executeRpc("validateAndLogInAppPurchase", paramsJson, std::move(onComplete));
-#elif (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
-    return executeRpc("validateAndLogInAppPurchase", paramsJson, std::move(onComplete));
-#endif
 }
 
 namespace detail {

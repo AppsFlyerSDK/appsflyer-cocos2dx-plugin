@@ -6,6 +6,7 @@
 
 #include "cocos2d.h"
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -55,6 +56,9 @@ void resetTestHooks();
 AppsFlyerResult toAppsFlyerResult(const rpc::RpcResult& rpc);
 
 std::string escapeJsonString(const std::string& value);
+/// JSON number tokens (locale-independent decimal point; no grouping separators).
+std::string encodeJsonNumber(double value);
+std::string encodeJsonInt64(std::int64_t value);
 std::string encodeStringArrayJson(const std::vector<std::string>& values);
 std::string encodeValueMapJson(const cocos2d::ValueMap& map);
 
@@ -67,6 +71,8 @@ std::string extractJsonRawField(const std::string& json, const char* fieldName);
 AppsFlyerTask unsupportedPlatformTask(AppsFlyerCompletion onComplete);
 /// Completes successfully on the game thread (used when native RPC is a no-op after local listener cleanup).
 AppsFlyerTask immediateSuccessTask(AppsFlyerCompletion onComplete);
+
+void postOnGameThread(const std::function<void()>& fn);
 
 } // namespace detail
 

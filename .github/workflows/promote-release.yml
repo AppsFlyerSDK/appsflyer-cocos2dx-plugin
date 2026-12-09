@@ -1,0 +1,98 @@
+# =============================================================================
+# Promote release — strip -rcN after green rc-smoke/github
+# =============================================================================
+
+name: Promote Release
+
+on:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: promote-release-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Strip -rcN and ready PR for merge
+    if: ${{ github.event.label.name == 'pass QA ready for deploy' && startsWith(github.event.pull_request.head.ref, 'releases/') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+      - name: Verify rc-smoke/github on PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eo pipefail
+          STATUS=$(gh api "repos/${{ github.repository }}/commits/${HEAD_SHA}/check-runs" \
+            --jq '[.check_runs[] | select(.name=="rc-smoke/github")] | sort_by(.completed_at) | last | .conclusion')
+          echo "rc-smoke/github conclusion = $STATUS"
+          if [ "$STATUS" != "success" ]; then
+            gh pr comment ${{ github.event.pull_request.number }} \
+              --body "Promote blocked: \`rc-smoke/github\` is \`$STATUS\` on the head commit."
+            exit 1
+          fi
+      - name: Strip -rcN
+        id: ver
+        run: |
+          chmod +x scripts/rc-promote-strip-rc.sh
+          CUR=$(jq -r .pluginVersion version/plugin-version.json)
+          echo "current=$CUR" >> "$GITHUB_OUTPUT"
+          if [[ "$CUR" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-rc[0-9]+$ ]]; then
+            PROMOTED="${BASH_REMATCH[1]}"
+            echo "promoted=$PROMOTED" >> "$GITHUB_OUTPUT"
+            echo "needs_commit=true" >> "$GITHUB_OUTPUT"
+            ./scripts/rc-promote-strip-rc.sh "$PROMOTED"
+          elif [[ "$CUR" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "promoted=$CUR" >> "$GITHUB_OUTPUT"
+            echo "needs_commit=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Unexpected version: $CUR"
+            exit 1
+          fi
+      - name: Commit and push
+        if: ${{ steps.ver.outputs.needs_commit == 'true' }}
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git add \
+            version/ \
+            schema/rpc-schema.version \
+            proj.android-studio/app/build.gradle \
+            Classes/AppsFlyer/generated/AppsFlyerPluginMetadata.generated.h \
+            README.md \
+            docs/Android-README.md \
+            CHANGELOG.md
+          git diff --cached --quiet || git commit -m "chore: promote ${{ steps.ver.outputs.current }} -> ${{ steps.ver.outputs.promoted }}"
+          git push origin "$BRANCH"
+      - name: PR comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment ${{ github.event.pull_request.number }} \
+            --body "Promotion applied (version/plugin-version.json + pins). Merge to **master** when ready for production release."
+
+  notify-failure:
+    name: Slack (promote failure)
+    needs: promote
+    if: failure()
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: slackapi/slack-github-action@v1
+        with:
+          payload: |
+            {"text": "*Cocos promote-release failed*\nPR: ${{ github.event.pull_request.html_url }}"}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.CI_SLACK_WEBHOOK_URL }}

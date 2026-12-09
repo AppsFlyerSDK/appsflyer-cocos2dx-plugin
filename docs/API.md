@@ -1,4 +1,4 @@
-# AppsFlyer Cocos2d-x — API reference (SDK 7)
+# AppsFlyer Cocos2d-x — API reference (AppsFlyer SDK 7)
 
 Public surface: **`AppsFlyerX`** in [`Classes/AppsFlyer/AppsFlyerX.h`](../Classes/AppsFlyer/AppsFlyerX.h). Methods and parameter types are **schema-generated** in [`Classes/AppsFlyer/generated/`](../Classes/AppsFlyer/generated/). Native RPC is internal (`AppsFlyerRpc`).
 
@@ -12,7 +12,7 @@ Public surface: **`AppsFlyerX`** in [`Classes/AppsFlyer/AppsFlyerX.h`](../Classe
 
 - Every API returns **`AppsFlyerTask`**. Attach a completion handler with **`whenComplete`** or pass **`AppsFlyerCompletion`** as the last argument.
 - Completions receive **`AppsFlyerResult`**: `success`, optional `dataJson` (RPC payload), and **`AppsFlyerError`** (`code`, `message`) on failure.
-- Completions run on the **Cocos game thread** (see [SDK7-Lifecycle.md](SDK7-Lifecycle.md#3-threading)).
+- **`whenComplete`** and inbound **`register*Listener`** callbacks run on the **Cocos GLFW thread** when the `Director` is active; if the engine is paused or not yet valid, work is queued and flushed automatically on the first frame where `Director::isValid()` is true (internal scheduler pump). See [SDK7-Lifecycle.md](SDK7-Lifecycle.md#3-threading).
 - Optional trailing `onComplete` on each method is equivalent to chaining `.whenComplete(...)`.
 
 ```cpp

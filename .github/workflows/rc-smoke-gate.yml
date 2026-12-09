@@ -1,0 +1,48 @@
+# Waits for rc-smoke/github on release PRs (Capacitor rc-smoke-gate pattern; registry = GitHub tag).
+name: RC Smoke Gate
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [master]
+
+concurrency:
+  group: rc-smoke-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: read
+
+jobs:
+  verify-smoke:
+    name: Verify rc-smoke/github
+    if: ${{ startsWith(github.event.pull_request.head.ref, 'releases/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Wait for rc-smoke/github on PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          deadline=$(( $(date +%s) + 2400 ))
+          while true; do
+            check="$(gh api "repos/${GH_REPO}/commits/${HEAD_SHA}/check-runs" \
+              --jq '[.check_runs[] | select(.name=="rc-smoke/github")] | sort_by(.completed_at // .started_at // "") | last // empty')"
+            if [ -n "$check" ]; then
+              conclusion="$(jq -r '.conclusion // ""' <<< "$check")"
+              status="$(jq -r '.status // ""' <<< "$check")"
+              case "$status:$conclusion" in
+                completed:success) exit 0 ;;
+                completed:failure|completed:cancelled|completed:timed_out|completed:skipped)
+                  echo "::error::rc-smoke/github conclusion=$conclusion"
+                  exit 1
+                  ;;
+              esac
+            fi
+            [ "$(date +%s)" -ge "$deadline" ] && { echo "::error::Timed out waiting for rc-smoke/github"; exit 1; }
+            sleep 30
+          done

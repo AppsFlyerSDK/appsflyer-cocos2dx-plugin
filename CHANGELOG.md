@@ -1,23 +1,19 @@
- # Versions
+# Versions
 
-## Unreleased (SDK 7)
-- **BREAKING:** macOS desktop is no longer supported. The plugin targets Android and iOS only with SDK 7 and AppsFlyer RPC.
-- Remove vendored SDK 6 `libAppsFlyer` static library and headers, legacy `Classes/Strict` tree, unused `AppsFlyerProxyX`, Swift compatibility stubs for the static lib, and the manual `proj.ios_mac/AppsFlyerCocos2dX.xcodeproj` (use CMake-generated Xcode + SwiftPM).
-- **iOS:** Swift Package Manager for **AppsFlyerRPC** + **AppsFlyerLib-Static** (iOS **15.0+**; pins in `version/ios-spm-versions.json`). Sample/CI: `./scripts/setup-ios-spm.sh` after `cmake`, build with `-derivedDataPath` (see `docs/Migration-Guide.md`).
-- Drop CI workflow that validated vendored iOS header imports.
-- **BREAKING:** `AppsFlyerX` public API is schema-generated: methods return **`AppsFlyerTask`** with optional **`whenComplete`**. Removed **`initSdk()`** batching, legacy void listener setters, and hand-maintained `AppsFlyerXCore`. Use **`InitParams`**, **`register*Listener`**, and explicit init order (see `docs/Migration-Guide.md`).
-- Schema-driven codegen: `tools/af-schema-compiler`, **79** Cocos RPC methods, pinned `schema/appsflyer-plugins-rpc-schema.json`.
-- Inbound `rpcEvent` payloads parsed into `ValueMap` / `appsflyer::DeepLinkData` where `data` is present.
-- **BREAKING:** Replace `AppsFlyerXDeepLinkResult` with header-only `appsflyer::DeepLinkData` (js-core / Flutter–aligned status normalization; use `deepLink` map fields such as `deep_link_value`, `media_source`).
-- Refresh `AppsFlyerXMacro.h` against iOS `AppsFlyerLib.h` and Android `AFInAppEventType` / `AFInAppEventParameterName` (7.x); fix duplicate/typo macros; omit ad-revenue param keys (use `logAdRevenue`).
-- Remove unused SDK 6 helper types (`AFSDKXPurchaseDetails`, `AFSDKXValidateAndLogResult`, `AFXAdRevenueData`, `AppsFlyerXConsent`, `EmailCryptTypeX`). Use schema `*Params` structs from `Classes/AppsFlyer/generated/` (see `docs/Migration-Guide.md`).
-- Schema-first `logAdRevenue.mediationNetwork`: `enum class MediationNetwork` and platform `valueMap` resolution in `AppsFlyerRpcSchema.generated.*` (aligned with Cordova/js-core).
-- Schema transforms: `setLogLevel` → `androidLogLevel`; `validateAndLogInAppPurchase` → `PurchaseType`, `InAppPurchaseDetails`, and Android/iOS RPC wire encoding (`androidPurchaseType` / `iosPurchaseType`).
-- Consolidate RPC bridge into `Classes/AppsFlyer/AppsFlyerRpc.{h,cpp}` (replaces former `rpc/` transport split and related headers).
-- Canonical plugin semver for internal `setPluginInfo`: `version/plugin-version.json` → `AppsFlyerPluginMetadata.generated.h` (Codegen `af-schema-compiler`).
-- **Docs:** SDK 7 API reference in [`docs/API.md`](docs/API.md); documentation index in root `README.md` only; Android integration guide rewritten for SDK 7 (`docs/Android-README.md`). Platform minimums documented via `version/android-sdk-versions.json` (API 21) and `version/ios-spm-versions.json` (`minimumIos`), not sample app `minSdk`/CMake pins.
-- **Android:** Sample `AppActivity` overrides `onNewIntent` and calls `setIntent` for warm-start deep links (native SDK UDL on resume).
-- **iOS:** `AppsFlyerCocosAttribution` buffers `openURL` / universal links until `initialize` succeeds; sample `AppController` forwards launch options and URL lifecycle hooks.
+## Unreleased
+
+## 7.0.0
+- **BREAKING:** Plugin **7.0.0** targets **AppsFlyer SDK 7** (RPC) on **Android** and **iOS**.
+- Update to AppsFlyer native SDK **7.1.0** on Android (**`af-android-sdk` BOM** + **`af-android-plugin-bridge`**) and iOS (**AppsFlyerLib-Static** + **AppsFlyerRPC** via Swift Package Manager). Version pins live in [`version/`](version/).
+- **BREAKING:** AppsFlyer native SDKs are **not** vendored in the plugin repo. Integrate via **Gradle/Maven** on Android and **SwiftPM** on iOS; copy the plugin **C++** tree into your game and wire platform bridges per [`docs/Migration-Guide.md`](docs/Migration-Guide.md), [`docs/Android-README.md`](docs/Android-README.md), and [`docs/iOS-README.md`](docs/iOS-README.md). **minSdk ≥ API 21** (Android); **iOS deployment target ≥ 15.0** (see `version/*.json`).
+- **BREAKING:** `AppsFlyerX` matches the SDK 7 RPC API: methods return **`AppsFlyerTask`** with optional **`whenComplete`**. Removed **`initSdk()`**, legacy void listener setters, and the old initialization batching model. Use **`InitParams`**, **`registerDeepLinkListener` / `registerConversionListener` / `registerSessionReadyListener`**, then **`init`** and **`start`** in that order ([`docs/SDK7-Lifecycle.md`](docs/SDK7-Lifecycle.md)).
+- **BREAKING:** Deep linking uses **`appsflyer::DeepLinkData`** instead of **`AppsFlyerXDeepLinkResult`**. Conversion and deep-link callbacks deliver structured maps (e.g. `deep_link_value`, `media_source`) where the native SDK provides them.
+- **BREAKING:** Removed SDK 6 helper types (`AFSDKXPurchaseDetails`, `AFSDKXValidateAndLogResult`, `AFXAdRevenueData`, `AppsFlyerXConsent`, `EmailCryptTypeX`). Use generated **`*Params`** structs for purchases, ad revenue, and consent ([`docs/API.md`](docs/API.md)).
+- **BREAKING:** **`validateAndLogInAppPurchase`** uses **`PurchaseType`** and **`InAppPurchaseDetails`**; **`logAdRevenue`** uses **`LogAdRevenueParams`** with **`MediationNetwork`**; Android log level is set via the API’s **`androidLogLevel`** field on **`setLogLevel`**.
+- Updated **`AppsFlyerXMacro.h`** event/param constants for SDK 7.x; use **`logAdRevenue`** for ad-revenue fields instead of legacy event-parameter macros for mediation payloads.
+- **Android:** Warm-start deep links require forwarding the new intent in **`onNewIntent`** (`setIntent`) in addition to the RPC **`onActivityCreated`** hook — see the sample **`AppActivity`** and Android README.
+- **iOS:** Forward launch options, **`openURL`**, and universal links from **`AppController`**; the plugin buffers early deep-link URLs until C++ **`init`** completes — see the sample **`AppController`** and iOS README.
+- CMake sample: run **`./scripts/setup-ios-spm.sh`** after each **`cmake -B`** before building with Xcode or **`build-ios-cmake.sh`**; Apple Silicon simulator builds may require **x86_64** for the bundled cocos2d prebuilts ([iOS README — Case A](docs/iOS-README.md#case-a--cmake-sample)).
 
 ## 6.18.0
     - update Android SDK to 6.18.0

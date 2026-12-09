@@ -2,6 +2,7 @@ package com.appsflyer.cocos2dx.rpc
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -28,8 +29,8 @@ private const val RPC_EVENT_BUFFER_MAX = 64
  */
 object AppsFlyerCocosRpcBridge {
 
+    /** Single FIFO queue for all outbound RPC and intent-forwarding work (aligned with C++ serial worker). */
     private val rpcExecutor = Executors.newSingleThreadExecutor()
-    private val blockingRpcExecutor = Executors.newSingleThreadExecutor()
 
     private val handlerLock = Any()
     private var rpcHandler: AppsFlyerRpcHandler? = null
@@ -54,6 +55,30 @@ object AppsFlyerCocosRpcBridge {
     }
 
     /**
+     * Warm-start VIEW intents (E2E background/foreground deep link): refresh SDK resolution on the
+     * single activity instance so UDL callbacks reach the C++ layer.
+     */
+    @JvmStatic
+    fun forwardViewIntentIfPresent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) {
+            return
+        }
+        val url = intent.dataString ?: return
+        val params = JSONObject().put("url", url)
+        try {
+            rpcExecutor.execute {
+                try {
+                    handler().execute(buildRpcRequest("performDeepLinking", params))
+                } catch (t: Throwable) {
+                    Log.w(AF_PLUGIN_TAG, "performDeepLinking from intent failed", t)
+                }
+            }
+        } catch (e: RejectedExecutionException) {
+            Log.w(AF_PLUGIN_TAG, "Dropped deep link forward: RPC executor shut down")
+        }
+    }
+
+    /**
      * Blocks the caller until the RPC completes (POC). Do not call from the Android main thread
      * for slow / blocking RPCs.
      */
@@ -69,12 +94,14 @@ object AppsFlyerCocosRpcBridge {
         val request = JSONObject(requestJson)
         val method = request.getString("method")
         val params = request.optJSONObject("params") ?: JSONObject()
-        val executor = if (isBlockingRpc(method, params)) blockingRpcExecutor else rpcExecutor
+        if (Looper.myLooper() == Looper.getMainLooper() && isBlockingRpc(method, params)) {
+            return normalizeRpcError(503, "Blocking RPC not allowed on main thread")
+        }
         val resultRef = AtomicReference<String>()
         val errorRef = AtomicReference<Throwable>()
         val latch = CountDownLatch(1)
         try {
-            executor.execute {
+            rpcExecutor.execute {
                 try {
                     resultRef.set(dispatchRequest(method, params))
                 } catch (t: Throwable) {
@@ -177,13 +204,11 @@ private object AppsFlyerCocosEventBus {
     private var deliverToNative: ((String) -> Unit)? = null
 
     fun attach(deliver: (String) -> Unit) {
-        synchronized(lock) {
+        val replay = synchronized(lock) {
             deliverToNative = deliver
-            while (buffer.isNotEmpty()) {
-                val event = buffer.removeFirst()
-                postDeliver(event)
-            }
+            buffer.toList().also { buffer.clear() }
         }
+        replay.forEach { event -> mainHandler.post { postDeliver(event) } }
     }
 
     fun publish(eventJson: String) {

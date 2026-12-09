@@ -234,7 +234,7 @@ bool HelloWorld::init() {
   resultsPanel->setPosition(Vec2(visible.width * 0.5f, visible.height - headerH));
   root->addChild(resultsPanel, 1);
 
-  auto* resultsTitle = makeSectionTitle("RESULTS & EVENTS", innerW);
+  auto* resultsTitle = makeSectionTitle("QA log (on-device)", innerW);
   resultsTitle->setPosition(Vec2(12.f, resultsH - 8.f));
   resultsPanel->addChild(resultsTitle);
 
@@ -257,7 +257,7 @@ bool HelloWorld::init() {
   s_eventScroll->setInnerContainerSize(Size(innerW - 16.f, logH));
   s_eventLogLabel->setPosition(Vec2(12.f, logH - 12.f));
 
-  appendEventLogInternal("Ready — use actions below or open a deep link.");
+  appendEventLogInternal("Waiting for [AF_QA] auto-run…");
 
   // --- Actions zone ---
   auto* actionsPanel = makePanel(Size(innerW, actionsH), kPanelColor);

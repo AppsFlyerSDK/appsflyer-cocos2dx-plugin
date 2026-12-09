@@ -17,25 +17,29 @@ bool isHandWrittenUnregisterMethod(const std::string& name) {
            name == "unregisterSessionReadyListener";
 }
 
-std::string wireJsonKey(const SchemaMethod& method, const std::string& publicField) {
-    for (const char* plat : {"android", "ios"}) {
-        if (!method.mappings.contains(plat) || !method.mappings.at(plat).is_object()) {
+std::string wireJsonKeyForPlatform(const SchemaMethod& method, const std::string& publicField,
+                                   const char* platform) {
+    if (!method.mappings.contains(platform) || !method.mappings.at(platform).is_object()) {
+        return publicField;
+    }
+    for (auto it = method.mappings.at(platform).begin(); it != method.mappings.at(platform).end(); ++it) {
+        if (!it.value().is_object()) {
             continue;
         }
-        for (auto it = method.mappings.at(plat).begin(); it != method.mappings.at(plat).end(); ++it) {
-            if (!it.value().is_object()) {
-                continue;
+        if (it.value().value("from", "") == publicField) {
+            const std::string path = it.key();
+            if (!path.empty() && path.front() == '/') {
+                return path.substr(1);
             }
-            if (it.value().value("from", "") == publicField) {
-                const std::string path = it.key();
-                if (!path.empty() && path.front() == '/') {
-                    return path.substr(1);
-                }
-                return path;
-            }
+            return path;
         }
     }
     return publicField;
+}
+
+bool methodHasDualPlatformRpc(const SchemaMethod& method) {
+    return method.rpc.contains("android") && method.rpc.at("android").is_object() &&
+           method.rpc.contains("ios") && method.rpc.at("ios").is_object();
 }
 
 std::string emitStruct(const std::string& structName, const std::vector<ParamField>& fields) {
@@ -105,22 +109,24 @@ std::string emitParamsPassList(const std::vector<ParamField>& fields) {
     return "params";
 }
 
-std::string emitInlineParamsJson(const SchemaMethod& method, const std::vector<ParamField>& fields) {
-    if (fields.empty()) {
-        return "    const std::string paramsJson = \"{}\";";
-    }
+std::string emitInlineParamsJsonOssBody(const SchemaMethod& method, const std::vector<ParamField>& fields,
+                                        const char* platform) {
     std::ostringstream oss;
     oss << "    std::ostringstream oss;\n";
     for (size_t i = 0; i < fields.size(); ++i) {
         const auto& f = fields[i];
         const std::string access = fieldJsonAccess(fields, f);
-        const std::string jsonKey = wireJsonKey(method, f.name);
+        const std::string jsonKey = wireJsonKeyForPlatform(method, f.name, platform);
         oss << "    " << (i == 0 ? "oss << \"{\";" : "oss << \",\";") << "\n";
         const std::string key = "\\\"" + jsonKey + "\\\"";
         if (f.cppType == "bool") {
             oss << "    oss << \"" << key << ":\" << (" << access << " ? \"true\" : \"false\");\n";
-        } else if (f.cppType == "int64_t" || f.cppType == "double") {
-            oss << "    oss << \"" << key << ":\" << " << access << ";\n";
+        } else if (f.cppType == "int64_t") {
+            oss << "    oss << \"" << key << ":\" << appsflyer::detail::encodeJsonInt64(" << access
+                << ");\n";
+        } else if (f.cppType == "double") {
+            oss << "    oss << \"" << key << ":\" << appsflyer::detail::encodeJsonNumber(" << access
+                << ");\n";
         } else if (!f.schemaEnumName.empty()) {
             const std::string schemaKeyFn = "appsflyer::detail::schemaKey_" + f.schemaEnumName;
             std::string wireExpr = schemaKeyFn + "(" + access + ")";
@@ -152,6 +158,35 @@ std::string emitInlineParamsJson(const SchemaMethod& method, const std::vector<P
     oss << "    oss << \"}\";\n";
     oss << "    const std::string paramsJson = oss.str();";
     return oss.str();
+}
+
+bool paramsJsonEncodingDiffersByPlatform(const SchemaMethod& method, const std::vector<ParamField>& fields) {
+    if (!methodHasDualPlatformRpc(method) || fields.empty()) {
+        return false;
+    }
+    return emitInlineParamsJsonOssBody(method, fields, "android") !=
+           emitInlineParamsJsonOssBody(method, fields, "ios");
+}
+
+std::string emitInlineParamsJson(const SchemaMethod& method, const std::vector<ParamField>& fields) {
+    if (fields.empty()) {
+        return "    const std::string paramsJson = \"{}\";";
+    }
+    if (paramsJsonEncodingDiffersByPlatform(method, fields)) {
+        std::ostringstream out;
+        out << "#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)\n";
+        out << emitInlineParamsJsonOssBody(method, fields, "android");
+        out << "\n#elif (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)\n";
+        out << emitInlineParamsJsonOssBody(method, fields, "ios");
+        out << "\n#endif";
+        return out.str();
+    }
+    const char* platform = "android";
+    if (method.rpc.contains("ios") && method.rpc.at("ios").is_object() &&
+        (!method.rpc.contains("android") || !method.rpc.at("android").is_object())) {
+        platform = "ios";
+    }
+    return emitInlineParamsJsonOssBody(method, fields, platform);
 }
 
 std::string emitListenerDecl(const SchemaMethod& method) {
@@ -799,11 +834,7 @@ std::string emitValidateAndLogInAppPurchaseMethodImpl(const SchemaMethod& method
     body << "    return detail::unsupportedPlatformTask(std::move(onComplete));\n";
     body << "#endif\n";
     body << "    const std::string paramsJson = oss.str();\n";
-    body << "#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)\n";
     body << "    return executeRpc(\"validateAndLogInAppPurchase\", paramsJson, std::move(onComplete));\n";
-    body << "#elif (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)\n";
-    body << "    return executeRpc(\"validateAndLogInAppPurchase\", paramsJson, std::move(onComplete));\n";
-    body << "#endif\n";
     body << "}";
     return body.str();
 }

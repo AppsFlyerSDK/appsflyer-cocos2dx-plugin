@@ -1,6 +1,6 @@
 <img src="https://www.appsflyer.com/wp-content/uploads/2016/11/logo-1.svg"  width="200">
 
-# Cocos2dX iOS integration (SDK 7)
+# Cocos2dX iOS integration (AppsFlyer SDK 7)
 
 Native AppsFlyer iOS SDKs are **not** in this repo — you add them with **Swift Package Manager** on your Xcode **app** target. Minimum deployment target: **`minimumIos`** in [`version/ios-spm-versions.json`](../version/ios-spm-versions.json) (**15.0** today).
 
@@ -38,7 +38,7 @@ Use this order for **manual Xcode** (Case B/C). CMake sample (Case A): run [`./s
 
 - [ ] **1. Copy** [`Classes/AppsFlyer/`](../Classes/AppsFlyer/) → `<game>/Classes/AppsFlyer/` (include `generated/`).
 - [ ] **2. Copy** iOS bridge: `proj.ios_mac/ios/rpc/*` (including `AppsFlyerCocosAttribution.swift`), `SwiftBridge.swift`, bridging header → your iOS tree ([paths](#copy-manifest)).
-- [ ] **3. Xcode — Compile sources** on app target: `AppsFlyerRpc.cpp`, `AppsFlyerTask.cpp`, `generated/AppsFlyerRpcSchema.generated.cpp`, bridge `.mm` + `.swift`.
+- [ ] **3. Xcode — Compile sources** on app target: `AppsFlyerRpc.cpp`, `AppsFlyerRpcWorker.cpp`, `AppsFlyerTask.cpp`, `generated/AppsFlyerRpcSchema.generated.cpp`, bridge `.mm` + `.swift`.
 - [ ] **4. Xcode — Header Search Paths:** your `Classes` folder; folder with `AppsFlyerCocosRpcBridge.h`.
 - [ ] **5. SPM** on app target: **AppsFlyerRPC** + **AppsFlyerLib-Static** at exact versions from `version/ios-spm-versions.json` → **Resolve Package Versions** ([SPM](#swift-package-manager-app-target)).
 - [ ] **6. Link** system frameworks: **AdSupport**, **AdServices**, **StoreKit**.
@@ -121,12 +121,29 @@ cmake -B build-device -GXcode \
 ```
 
 - Open **`build-device/AppsFlyerCocos2dX.xcodeproj`** (not a `.xcworkspace`).
-- `setup-ios-spm.sh` injects SPM package references, fixes CMake **legacy build locations** (required for SwiftPM), and resolves packages into `build-device/SourcePackages`.
-- Device binaries use `-derivedDataPath build-device/DerivedData` (see `scripts/build-ios-cmake.sh`).
+- `setup-ios-spm.sh` injects SPM package references, fixes CMake **legacy build locations** (required for SwiftPM), **rewrites CMake static-library link paths** in `OTHER_LDFLAGS` to **`$(BUILT_PRODUCTS_DIR)/lib*.a`**, and resolves packages into `build-device/SourcePackages` (see `scripts/ios/inject_spm_into_xcodeproj.py`).
+- **Device** builds use **`-derivedDataPath <build-dir>/DerivedData`** (see `scripts/build-ios-cmake.sh`). With SPM, CMake’s default paths (`<build-dir>/lib/Debug/libcocos2d.a`, etc.) are **not** where Xcode places archives once legacy `CONFIGURATION_BUILD_DIR` is cleared — **`setup-ios-spm.sh` must run before `xcodebuild`** so the app target links the archives Xcode actually built.
 
-**Simulator:** use `-DCMAKE_OSX_SYSROOT=iphonesimulator` when running `cmake`, then the same SPM setup.
+**Simulator** (QA / Simulator testing, same CMake + SPM flow):
 
-**Important:** every `cmake -B …` **regenerates** `project.pbxproj` and **removes** SPM. Run `./scripts/setup-ios-spm.sh build-device` again after cmake (or use `./scripts/build-ios-cmake.sh`, which does this for you).
+```bash
+cmake -B build-sim -GXcode \
+  -DCMAKE_SYSTEM_NAME=iOS \
+  -DCMAKE_OSX_SYSROOT=iphonesimulator \
+  -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+  -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0   # or cmakeDeploymentTarget / minimumIos from version/ios-spm-versions.json
+./scripts/setup-ios-spm.sh build-sim
+xcodebuild -project build-sim/AppsFlyerCocos2dX.xcodeproj \
+  -scheme AppsFlyerCocos2dX -configuration Debug -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath build-sim/DerivedData \
+  -clonedSourcePackagesDirPath build-sim/SourcePackages \
+  CODE_SIGNING_ALLOWED=NO
+```
+
+On **Apple Silicon**, prefer **`CMAKE_OSX_ARCHITECTURES=x86_64`** for the simulator target. cocos2d-x **4.0** `external/*/prebuilt/ios` **arm64** slices are built for **iphoneos (device)**, not **iphonesimulator** — an **arm64** sim build can fail at link time (*building for iOS-simulator, but linking … built for iOS*). The Simulator runs x86_64 binaries via Rosetta. Override only if you supply simulator-safe prebuilts: `PROP_IOS_SIM_ARCH=arm64` in `scripts/cocos-build-e2e.sh` (repo QA) or set `-DCMAKE_OSX_ARCHITECTURES` yourself.
+
+**Important:** every `cmake -B …` **regenerates** `project.pbxproj` and **removes** SPM (and restores hard-coded `lib/Debug` link paths). Run **`./scripts/setup-ios-spm.sh <build-dir>`** again after **every** `cmake -B` before `xcodebuild` or opening Xcode (or use `./scripts/build-ios-cmake.sh`, which runs SPM setup for you).
 
 ---
 
@@ -320,7 +337,10 @@ Choose the variant when you **link** the SDK, not via `setDisableAdvertisingIden
 | --- | --- |
 | `No such module 'AppsFlyerRPC'` | SPM products on **app** target; **File → Packages → Resolve Package Versions** |
 | `…-Swift.h` not found | Swift files in app target; check Product Module Name and bridging header path |
-| `Packages are not supported when using legacy build locations` | **CMake:** re-run `setup-ios-spm.sh`. **Manual Xcode:** File → Project Settings → Build Location → **Default** |
+| `Packages are not supported when using legacy build locations` | **CMake (Case A):** re-run `setup-ios-spm.sh`. **Manual Xcode:** File → Project Settings → Build Location → **Default** |
+| Linker: **no such file `…/lib/Debug/libcocos2d.a`** (or other `libext_*.a` under `lib/Debug`) | **Case A + `-derivedDataPath`:** archives live under DerivedData **`Build/Products`**, not `lib/Debug`. Re-run **`./scripts/setup-ios-spm.sh <build-dir>`** after `cmake` so `OTHER_LDFLAGS` use **`$(BUILT_PRODUCTS_DIR)`**. |
+| Linker: **building for iOS-simulator, but linking … built for iOS** (e.g. chipmunk prebuilt) | **Case A simulator:** use **`-DCMAKE_OSX_ARCHITECTURES=x86_64`** and an x86_64 Simulator (see [Case A — Simulator](#case-a--cmake-sample)). Device **`iphoneos`** builds keep **arm64**. |
+| **E2E deep link** (`simctl launch … -deepLinkURL`) | **CI only**: if `-deepLinkURL` is in launch args, sample `AppController` replays via `openURL` ~5s later (no compile flag; no-op for normal launches). Production: use `openURL` / universal links below — see [`docs/QA-E2E.md`](QA-E2E.md). |
 | Undefined schema symbols | Compile `AppsFlyerRpcSchema.generated.cpp` |
 | SPM missing after cmake | Re-run `./scripts/setup-ios-spm.sh` |
 | RPC/Framework version mismatch | Update **both** pins in `version/ios-spm-versions.json` |

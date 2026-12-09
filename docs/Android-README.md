@@ -72,7 +72,9 @@ C++ API and examples: [API.md](API.md). Init order and threading: [SDK7-Lifecycl
 
 If `onActivityCreated` is missing or runs after `super.onCreate()`, the first RPC calls may fail with **“RPC context not ready”**.
 
-Outbound RPC from C++ uses JNI → `AppsFlyerCocosRpcBridge.executeRpcBlocking`. Inbound listener events use `nativeDeliverRpcEvent` → C++ `AppsFlyerRpc` on the game thread.
+Outbound RPC from C++ uses JNI → `AppsFlyerCocosRpcBridge.executeRpcBlocking` on a worker thread; **`whenComplete`** hops to the Cocos GLFW thread via `performFunctionInCocosThread` when the `Director` is valid.
+
+Inbound listener events: Kotlin **EventBus** may deliver on the **main thread**, but the plugin posts **`register*Listener`** handlers to the **Cocos GLFW thread** (same as `whenComplete`). When the GL surface is paused (`Director` not valid), events are buffered and replayed after resume via the internal scheduler pump — call `startAnimation()` as in the sample.
 
 ---
 
@@ -98,7 +100,7 @@ The Kotlin bridge is **not** published as a separate Maven artifact ([SDK7-Lifec
 
 **Compile** from `Classes/AppsFlyer/`:
 
-- `AppsFlyerRpc.cpp`, `AppsFlyerTask.cpp`
+- `AppsFlyerRpc.cpp`, `AppsFlyerRpcWorker.cpp`, `AppsFlyerTask.cpp`
 - `generated/AppsFlyerRpcSchema.generated.cpp`
 - Headers: `AppsFlyerX.h`, `AppsFlyerRpc.h`, `AppsFlyerTask*.h`, `AppsFlyerResult.h`, `AppsFlyerDeepLinkData.h`, `AppsFlyerXMacro.h`, `generated/*`
 
@@ -115,6 +117,7 @@ Reference: [`proj.android-studio/app/jni/Android.mk`](../proj.android-studio/app
 ```makefile
 LOCAL_SRC_FILES := ... \
     $(LOCAL_PATH)/../../../Classes/AppsFlyer/AppsFlyerRpc.cpp \
+    $(LOCAL_PATH)/../../../Classes/AppsFlyer/AppsFlyerRpcWorker.cpp \
     $(LOCAL_PATH)/../../../Classes/AppsFlyer/AppsFlyerTask.cpp \
     $(LOCAL_PATH)/../../../Classes/AppsFlyer/generated/AppsFlyerRpcSchema.generated.cpp
 
@@ -130,6 +133,7 @@ Reference: root [`CMakeLists.txt`](../CMakeLists.txt) (`GAME_SOURCE` list).
 ```cmake
 list(APPEND GAME_SOURCE
     Classes/AppsFlyer/AppsFlyerRpc.cpp
+    Classes/AppsFlyer/AppsFlyerRpcWorker.cpp
     Classes/AppsFlyer/AppsFlyerTask.cpp
     Classes/AppsFlyer/generated/AppsFlyerRpcSchema.generated.cpp
     # ... your game sources ...
@@ -144,13 +148,19 @@ Ensure `LOCAL_C_INCLUDES` / `target_include_directories` exposes `Classes/` so `
 
 ## Gradle dependencies
 
-Set `minSdkVersion` to at least **21** (or higher if your product requires it). In your **app** module `build.gradle` / `build.gradle.kts`, align dependency versions with [`version/android-sdk-versions.json`](../version/android-sdk-versions.json) and the sample [`proj.android-studio/app/build.gradle`](../proj.android-studio/app/build.gradle):
+Set `minSdkVersion` to at least **21** (or higher if your product requires it). **SDK 7.1.0+** artifacts are published on AppsFlyer Maven — add it to your root `build.gradle` (`buildscript.repositories` and `allprojects.repositories`), matching the sample [`proj.android-studio/build.gradle`](../proj.android-studio/build.gradle):
+
+```gradle
+maven { url = uri('https://art.af-sdk.io/android/maven/') }
+```
+
+In your **app** module `build.gradle` / `build.gradle.kts`, align dependency versions with [`version/android-sdk-versions.json`](../version/android-sdk-versions.json) and [`proj.android-studio/app/build.gradle`](../proj.android-studio/app/build.gradle):
 
 ```gradle
 dependencies {
-    implementation platform('com.appsflyer:af-android-sdk-bom:7.0.4')
+    implementation platform('com.appsflyer:af-android-sdk-bom:7.1.0')
     implementation 'com.appsflyer:af-android-sdk'
-    implementation 'com.appsflyer:af-android-plugin-bridge:7.0.13'
+    implementation 'com.appsflyer:af-android-plugin-bridge:7.1.0'
     implementation 'com.android.installreferrer:installreferrer:2.2'
 }
 ```
@@ -159,9 +169,9 @@ Pin **BOM**, **RPC bridge**, and **Install Referrer** to the versions in [`versi
 
 | Dependency | Version in Gradle |
 | --- | --- |
-| `com.appsflyer:af-android-sdk-bom` | Explicit (e.g. `7.0.4`) |
+| `com.appsflyer:af-android-sdk-bom` | Explicit (e.g. `7.1.0`) |
 | `com.appsflyer:af-android-sdk` | **Omitted** — managed by BOM |
-| `com.appsflyer:af-android-plugin-bridge` | Explicit (e.g. `7.0.13`) — `AppsFlyerRpcHandler` for `AppsFlyerCocosRpcBridge.kt` |
+| `com.appsflyer:af-android-plugin-bridge` | Explicit (e.g. `7.1.0`) — `AppsFlyerRpcHandler` for `AppsFlyerCocosRpcBridge.kt` |
 | `com.android.installreferrer:installreferrer` | Explicit (e.g. `2.2`) |
 
 Do not add another `af-android-sdk` line with its own version; that overrides the BOM.
@@ -173,6 +183,7 @@ Top-level [`proj.android-studio/build.gradle`](../proj.android-studio/build.grad
 - Android Gradle Plugin **8.13.1**
 - Kotlin Gradle plugin **2.0.21**
 - `compileOptions` / `kotlinOptions` **Java 17**
+- AppsFlyer Maven: `https://art.af-sdk.io/android/maven/` in `buildscript` + `allprojects`
 
 Your game may use slightly different AGP versions; stay on AGP **8.9+**, Gradle **8.11+**, and JDK **17** if you hit Kotlin or dependency metadata issues.
 
@@ -198,7 +209,8 @@ protected void onCreate(Bundle savedInstanceState) {
 @Override
 protected void onNewIntent(Intent intent) {
     super.onNewIntent(intent);
-    setIntent(intent); // see comment in sample AppActivity.java
+    setIntent(intent);
+    AppsFlyerCocosRpcBridge.forwardViewIntentIfPresent(intent);
 }
 
 @Override
@@ -208,7 +220,7 @@ protected void onDestroy() {
 }
 ```
 
-Override **`onNewIntent`** and call **`setIntent(intent)`** when the launcher uses **`singleTask`** / **`singleTop`** so `getIntent()` reflects the latest link before the native SDK runs (sample includes a short comment; no `performDeepLinking` in this hook).
+For deep links, use **`android:launchMode="singleTask"`** on the launcher activity so VIEW intents reuse one instance (a second activity breaks RPC delivery to the Cocos game thread). In **`onNewIntent`**, call **`setIntent(intent)`** and **`AppsFlyerCocosRpcBridge.forwardViewIntentIfPresent(intent)`** so warm-start links run native **`performDeepLinking`** and UDL callbacks reach C++. Details: [`QA-E2E.md`](QA-E2E.md).
 
 Full sample: [`proj.android-studio/app/src/org/cocos2dx/cpp/AppActivity.java`](../proj.android-studio/app/src/org/cocos2dx/cpp/AppActivity.java).
 
@@ -247,18 +259,22 @@ Match your `.so` module name:
 
 ### Deep linking (sample)
 
-The sample adds an `https` App Link / VIEW intent filter on the launcher activity — adjust host and scheme for your OneLink domain:
+The sample uses a custom scheme for QA / E2E (`afqa-cocos`); production apps typically add `https` App Links as well:
 
 ```xml
-<intent-filter>
-    <action android:name="android.intent.action.VIEW" />
-    <category android:name="android.intent.category.DEFAULT" />
-    <category android:name="android.intent.category.BROWSABLE" />
-    <data android:scheme="https" android:host="your-subdomain.onelink.me" />
-</intent-filter>
+<activity
+    android:launchMode="singleTask"
+    ... >
+    <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="afqa-cocos" android:host="deeplink" />
+    </intent-filter>
+</activity>
 ```
 
-Register **`registerDeepLinkListener`** in C++ for UDL callbacks. **Warm-start:** `onNewIntent` + **`setIntent`** (above). **Cold-start** may still need **`performDeepLinking`** from C++ with the launch URL after `init` and listeners are registered.
+Register **`registerDeepLinkListener`** in C++ **before** `init`. **Warm-start:** `onNewIntent` + `setIntent` + **`forwardViewIntentIfPresent`** (above). **Cold-start** VIEW launches are handled by the SDK on `onActivityCreated`; you can still call **`performDeepLinking`** from C++ with the launch URL if needed.
 
 Reference: [`proj.android-studio/app/AndroidManifest.xml`](../proj.android-studio/app/AndroidManifest.xml).
 
@@ -289,10 +305,15 @@ Add official AppsFlyer ProGuard snippets from their docs when you enable full sh
 From the repository root (with `cocos2d/` submodule or tree present as in upstream Cocos samples):
 
 ```bash
+./scripts/cocos-prepare-qa-env.sh   # QA sample only — bundles af-qa.env
+./scripts/cocos-build-e2e.sh android
+# or:
 cd proj.android-studio
-./gradlew :AppsFlyerCocos2dX:assembleDebug
+./gradlew -PPROP_APP_ABI=arm64-v8a :AppsFlyerCocos2dX:assembleDebug
 ./gradlew :AppsFlyerCocos2dX:testDebugUnitTest
 ```
+
+Use an ABI your cocos2d prebuilts support (`arm64-v8a` on device/emulator arm64, `x86` on Linux CI). Do not use **`x86_64`** — Box2D and other `cocos2d/external` prebuilts are not built for it. See [`QA-E2E.md`](QA-E2E.md).
 
 Module name **`AppsFlyerCocos2dX`** maps to the `app` folder via [`settings.gradle`](../proj.android-studio/settings.gradle).
 
@@ -310,6 +331,8 @@ Native build type is controlled by `PROP_BUILD_TYPE` (`cmake` vs `ndk-build`) in
 | Duplicate / mismatched SDK versions | BOM + unversioned `af-android-sdk` + explicit bridge; remove extra versioned `af-android-sdk` lines |
 | Undefined references to generated symbols | Compile `AppsFlyerRpcSchema.generated.cpp` in your `.so` |
 | No conversion / deep-link callbacks | Confirm listener registration **before** `init`; check logcat for `AppsFlyer_Cocos2dX_RPC` errors |
+| Deep link FOUND in logcat but no `[AF_QA][CALLBACK][onDeepLinking]` | **`singleTask`** + **`onNewIntent`** / **`forwardViewIntentIfPresent`**; confirm listeners registered before `init`; ensure the game loop is running (`Director` valid) so buffered events flush |
+| `[AF_QA][CONFIG] DEV_KEY missing` | Run **`cocos-prepare-qa-env.sh`**; confirm **`assets/af-qa.env`** in APK (not dot-prefixed `.env`) |
 
 Platform gaps (bridge not shipped as AAR): [SDK7-Lifecycle.md — Limitations](SDK7-Lifecycle.md#5-limitations).
 
