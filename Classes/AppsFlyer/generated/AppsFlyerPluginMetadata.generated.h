@@ -4,7 +4,7 @@
 
 namespace appsflyer {
 inline constexpr const char kAppsFlyerPluginId[] = "cocos2dx";
-inline constexpr const char kAppsFlyerPluginVersion[] = "7.0.0";
+inline constexpr const char kAppsFlyerPluginVersion[] = "7.1.0";
 } // namespace appsflyer
 
 #endif
