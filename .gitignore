@@ -137,7 +137,10 @@ tests/af-task/build/
 tools/af-schema-compiler/build/
 
 # Local engineering notes (phase tech designs, Notion drafts); not shipped in the plugin repo.
-internal-docs/
+# Exception: the feature catalog and issue-case bank are committed (AI delivery workflow).
+internal-docs/*
+!internal-docs/features/
+!internal-docs/issue-cases/
 
 # Local GAR / Maven fetch credentials and registry overrides (see schema/gar.env.example).
 schema/gar.local.env
@@ -146,3 +149,6 @@ Resources/.env
 Resources/af-qa.env
 
 .reviews/
+
+# AI delivery workflow: /af-quiz-me output
+output.af-quiz-me/
